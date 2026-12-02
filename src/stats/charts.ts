@@ -46,7 +46,11 @@ export type ChartStyle = "bar" | "line" | "pie";
 export type Bar = { key: string; label: string; value: number; filter?: LibraryFilter };
 
 /** How a pie slice is coloured: a fixed categorical slot, a step on the ordered ramp, or grey "Other". */
-export type SliceColor = { kind: "categorical"; index: number } | { kind: "ordinal"; step: number } | { kind: "other" };
+/** Ordinal `position` runs 0 (closest to the card) → 1 (furthest), along the chart colour's ramp. */
+export type SliceColor =
+  | { kind: "categorical"; index: number }
+  | { kind: "ordinal"; position: number }
+  | { kind: "other" };
 export type Slice = Bar & { color: SliceColor };
 
 export type ChartData = {
@@ -67,7 +71,6 @@ export type ChartData = {
 const MAX_ROWS = 8;
 /** Named pie slices get one of this many distinct colours; the rest fold into "Other". */
 export const PIE_COLOURS = 3;
-const ORDINAL_STEPS = 5;
 
 /**
  * @param books books in the selected span
@@ -168,7 +171,10 @@ export function buildChart(kind: ChartKind, books: Book[], span: DateSpan, libra
         { label: "200s", max: 299 },
         { label: "300s", max: 399 },
         { label: "400s", max: 499 },
-        { label: "500+", max: Infinity },
+        { label: "500s", max: 599 },
+        { label: "600s", max: 699 },
+        { label: "700s", max: 799 },
+        { label: "800+", max: Infinity },
       ];
       const missing = books.filter((b) => b.pages == null).length;
       const bars = histogram(books.flatMap((b) => (b.pages != null ? [b.pages] : [])), buckets, (pages) => ({ pages }));
@@ -319,7 +325,7 @@ function orderedSlices(bars: Bar[]): Slice[] {
   const lastIndex = Math.max(1, bars.length - 1);
   return bars.flatMap((bar, i) =>
     bar.value > 0
-      ? [{ ...bar, color: { kind: "ordinal", step: Math.round((i / lastIndex) * (ORDINAL_STEPS - 1)) } as const }]
+      ? [{ ...bar, color: { kind: "ordinal", position: i / lastIndex } as const }]
       : [],
   );
 }

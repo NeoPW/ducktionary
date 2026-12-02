@@ -3,14 +3,18 @@ import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 
 import { AppText } from "@/components/app-text";
 import type { Slice, SliceColor } from "@/stats/charts";
+import { ordinalAt } from "@/theme/schemes";
 import { fonts, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
+import { readableOn } from "@/utils/color";
 import { formatCount, type Unit } from "@/utils/format";
 
 const SIZE = 180;
 const OUTER = SIZE / 2;
 const INNER = OUTER * 0.58;
 const GAP = 2; // surface-coloured spacer between slices
+const MID = (OUTER + INNER) / 2; // where slice numbers sit
+const DIGIT_WIDTH = 7; // ≈ width of one bold 11px digit
 
 type PieChartProps = {
   slices: Slice[];
@@ -22,7 +26,7 @@ type PieChartProps = {
 
 /**
  * Donut with the total in the middle and a legend that doubles as the value table — identity is
- * never carried by colour alone.
+ * never carried by colour alone. Slices wide enough for their number show it on the slice too.
  */
 export function PieChart({ slices, unit, accessibilityLabel, onOpen }: PieChartProps) {
   const { colors, charts } = useTheme();
@@ -32,7 +36,7 @@ export function PieChart({ slices, unit, accessibilityLabel, onOpen }: PieChartP
     color.kind === "categorical"
       ? charts.categorical[color.index]
       : color.kind === "ordinal"
-        ? charts.ordinal[color.step]
+        ? ordinalAt(charts.ordinal, color.position)
         : colors.muted;
 
   const arcs = toArcs(slices, total);
@@ -62,6 +66,25 @@ export function PieChart({ slices, unit, accessibilityLabel, onOpen }: PieChartP
               />
             ))
           )}
+          {arcs.length > 1 && arcs.map(({ slice, start, end }) => {
+            const text = formatCount(slice.value);
+            // Room along the ring's middle, with some margin for the gaps between slices.
+            if ((end - start) * MID < text.length * DIGIT_WIDTH + 10) return null;
+            const angle = (start + end) / 2;
+            return (
+              <SvgText
+                key={`value-${slice.key}`}
+                x={OUTER + MID * Math.cos(angle)}
+                y={OUTER + MID * Math.sin(angle) + 4}
+                fontSize={11}
+                fontFamily={fonts.sansBold}
+                fill={readableOn(fill(slice.color))}
+                textAnchor="middle"
+              >
+                {text}
+              </SvgText>
+            );
+          })}
           <SvgText
             x={OUTER}
             y={OUTER + 4}

@@ -15,6 +15,8 @@ const AXIS_WIDTH = 32;
 const LABEL_HEIGHT = 20;
 const MAX_BAR_WIDTH = 24;
 const MIN_LABEL_SPACING = 42;
+const VALUE_CHAR_WIDTH = 6.5; // ≈ one 11px digit
+const VALUE_MARGIN = 4; // clear space between neighbouring value labels
 
 type CartesianChartProps = {
   bars: Bar[];
@@ -30,8 +32,9 @@ type CartesianChartProps = {
 };
 
 /**
- * Single-series column or line chart on one shared axis. The peak is labelled by default; tapping
- * a column/point moves the label there and names it underneath, so values never depend on hover.
+ * Single-series column or line chart on one shared axis. Every column/point carries its value when
+ * the labels fit side by side; otherwise only the peak is labelled. Tapping a column/point
+ * highlights it and names it underneath, so values never depend on hover.
  */
 export function CartesianChart({
   bars,
@@ -65,6 +68,8 @@ export function CartesianChart({
   const allMarkers = bars.length <= 12;
 
   const activeBar = active >= 0 ? bars[active] : null;
+  const showAllValues =
+    slot > 0 && bars.every((bar) => formatShort(bar.value).length * VALUE_CHAR_WIDTH + VALUE_MARGIN <= slot);
 
   return (
     <View>
@@ -135,17 +140,20 @@ export function CartesianChart({
               </>
             )}
 
-            {activeBar && (activeBar.value > 0 || variant === "line") && (
-              <SvgText
-                x={cx(active)}
-                y={y(activeBar.value) - (variant === "line" ? 10 : 6)}
-                fontSize={11}
-                fontFamily={fonts.sansBold}
-                fill={colors.text}
-                textAnchor="middle"
-              >
-                {formatShort(activeBar.value)}
-              </SvgText>
+            {bars.map((bar, i) =>
+              (showAllValues || i === active) && (bar.value > 0 || variant === "line") ? (
+                <SvgText
+                  key={`value-${bar.key}`}
+                  x={cx(i)}
+                  y={y(bar.value) - (variant === "line" ? 10 : 6)}
+                  fontSize={11}
+                  fontFamily={i === active ? fonts.sansBold : fonts.sans}
+                  fill={colors.text}
+                  textAnchor="middle"
+                >
+                  {formatShort(bar.value)}
+                </SvgText>
+              ) : null,
             )}
 
             {bars.map((bar, i) =>

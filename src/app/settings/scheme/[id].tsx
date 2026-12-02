@@ -11,7 +11,15 @@ import { EmptyScreen } from "@/components/empty-state";
 import { TextField } from "@/components/form/text-field";
 import { Screen } from "@/components/screen";
 import { SegmentedControl } from "@/components/segmented-control";
-import { BASE_FIELDS, resolveScheme, type BaseColors, type ThemeMode } from "@/theme/schemes";
+import {
+  BASE_FIELDS,
+  CHART_FIELDS,
+  hasChartPicks,
+  resolveScheme,
+  type ModeColors,
+  type ResolvedTheme,
+  type ThemeMode,
+} from "@/theme/schemes";
 import { radii, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { contrast } from "@/utils/color";
@@ -22,7 +30,7 @@ const MODES: readonly { value: ThemeMode; label: string }[] = [
 ];
 
 /** What each colour must stay readable against (mirrors where the app uses it). */
-function checksFor(key: keyof BaseColors, base: BaseColors): ContrastCheck[] {
+function checksFor(key: keyof ModeColors, base: ModeColors): ContrastCheck[] {
   switch (key) {
     case "background":
       return [{ label: "Text on background", against: base.text, min: 4.5 }];
@@ -39,6 +47,24 @@ function checksFor(key: keyof BaseColors, base: BaseColors): ContrastCheck[] {
       return [{ label: "Text on highlight", against: base.text, min: 4.5 }];
     case "secondary":
       return [{ label: "Chip text on cards", against: base.surface, min: 4.5 }];
+    case "chart":
+    case "chart2":
+    case "chart3":
+      return [{ label: "Visible on cards", against: base.surface, min: 3 }];
+  }
+}
+
+/** The colour a field shows: the picked one, or — for unset chart colours — the automatic one. */
+function shownColor(key: keyof ModeColors, base: ModeColors, resolved: ResolvedTheme): string {
+  switch (key) {
+    case "chart":
+      return base.chart ?? resolved.colors.chart;
+    case "chart2":
+      return base.chart2 ?? resolved.charts.categorical[1];
+    case "chart3":
+      return base.chart3 ?? resolved.charts.categorical[2];
+    default:
+      return base[key];
   }
 }
 
@@ -48,7 +74,7 @@ export default function EditSchemeScreen() {
   const confirm = useConfirm();
   const scheme = theme.schemes.find((s) => s.id === id);
   const [mode, setMode] = useState<ThemeMode>(theme.isDark ? "dark" : "light");
-  const [editing, setEditing] = useState<keyof BaseColors | null>(null);
+  const [editing, setEditing] = useState<keyof ModeColors | null>(null);
 
   if (!scheme || scheme.builtIn) {
     return (
@@ -62,8 +88,42 @@ export default function EditSchemeScreen() {
   }
 
   const base = scheme[mode];
+  const resolved = resolveScheme(scheme, mode);
   const active = theme.activeSchemeId === scheme.id;
-  const field = BASE_FIELDS.find((f) => f.key === editing);
+  const field = [...BASE_FIELDS, ...CHART_FIELDS].find((f) => f.key === editing);
+
+  const renderList = (fields: readonly { key: keyof ModeColors; label: string; hint: string }[]) => (
+    <View style={[styles.list, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+      {fields.map(({ key, label, hint }, i) => {
+        const value = base[key];
+        const shown = shownColor(key, base, resolved);
+        // Automatic chart colours are adjusted to stay visible, so only picked colours are checked.
+        const failing =
+          value == null ? [] : checksFor(key, base).filter((check) => contrast(value, check.against) < check.min);
+        return (
+          <Pressable
+            key={key}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}, ${value ?? `automatic, ${shown}`}${failing.length ? ", hard to read" : ""}`}
+            android_ripple={{ color: theme.colors.border }}
+            onPress={() => setEditing(key)}
+            style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.colors.border }]}
+          >
+            <View style={[styles.swatch, { backgroundColor: shown, borderColor: theme.colors.border }]} />
+            <View style={styles.flex}>
+              <AppText variant="label">{label}</AppText>
+              <AppText variant="caption" color={failing.length ? "danger" : "muted"}>
+                {failing.length ? `⚠ ${failing.map((f) => f.label.toLowerCase()).join(", ")} is hard to read` : hint}
+              </AppText>
+            </View>
+            <AppText variant="caption" color="muted">
+              {value ?? "Auto"}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   const remove = async () => {
     const ok = await confirm({
@@ -96,37 +156,28 @@ export default function EditSchemeScreen() {
 
       <SchemePreview theme={resolveScheme(scheme, mode)} />
 
-      <View style={[styles.list, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-        {BASE_FIELDS.map(({ key, label, hint }, i) => {
-          const failing = checksFor(key, base).filter((check) => contrast(base[key], check.against) < check.min);
-          return (
-            <Pressable
-              key={key}
-              accessibilityRole="button"
-              accessibilityLabel={`${label}, ${base[key]}${failing.length ? ", hard to read" : ""}`}
-              android_ripple={{ color: theme.colors.border }}
-              onPress={() => setEditing(key)}
-              style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.colors.border }]}
-            >
-              <View style={[styles.swatch, { backgroundColor: base[key], borderColor: theme.colors.border }]} />
-              <View style={styles.flex}>
-                <AppText variant="label">{label}</AppText>
-                <AppText variant="caption" color={failing.length ? "danger" : "muted"}>
-                  {failing.length ? `⚠ ${failing.map((f) => f.label.toLowerCase()).join(", ")} is hard to read` : hint}
-                </AppText>
-              </View>
-              <AppText variant="caption" color="muted">
-                {base[key]}
-              </AppText>
-            </Pressable>
-          );
-        })}
-      </View>
+      {renderList(BASE_FIELDS)}
 
       <AppText variant="caption" color="muted">
-        Muted text, borders, button text and chart colours are worked out from these, and adjusted
-        automatically so they stay readable.
+        Muted text, borders and button text are worked out from these, and adjusted automatically so
+        they stay readable.
       </AppText>
+
+      <View style={styles.section}>
+        <AppText variant="heading">Chart colours</AppText>
+        <AppText variant="caption" color="muted">
+          Left on automatic, charts follow the main colour. Pick your own to change the bars, lines and pie
+          slices — shades for ordered groups like book length are made from the first one.
+        </AppText>
+      </View>
+      {renderList(CHART_FIELDS)}
+      {hasChartPicks(base) && (
+        <Button
+          title="Use automatic chart colours"
+          variant="secondary"
+          onPress={() => theme.resetChartColors(scheme.id, mode)}
+        />
+      )}
 
       {!active && <Button title="Use this scheme" onPress={() => theme.selectScheme(scheme.id)} />}
       <Button title="Delete scheme" variant="danger" onPress={remove} />
@@ -134,7 +185,7 @@ export default function EditSchemeScreen() {
       {editing && field && (
         <ColorPickerSheet
           title={`${field.label} · ${mode}`}
-          initial={base[editing]}
+          initial={shownColor(editing, base, resolved)}
           checks={checksFor(editing, base)}
           onCancel={() => setEditing(null)}
           onDone={(hex) => {

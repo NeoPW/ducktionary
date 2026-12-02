@@ -8,9 +8,9 @@ import {
   DEFAULT_SCHEME_ID,
   PRESETS,
   resolveScheme,
-  type BaseColors,
   type ChartColors,
   type ColorScheme,
+  type ModeColors,
   type ThemeMode,
 } from "./schemes";
 import type { Colors } from "./tokens";
@@ -36,7 +36,9 @@ type ThemeContextValue = {
   /** Copies an existing scheme into a new, editable one and returns its id. */
   duplicateScheme: (fromId: string) => string;
   renameScheme: (id: string, name: string) => void;
-  setSchemeColor: (id: string, mode: ThemeMode, key: keyof BaseColors, value: string) => void;
+  setSchemeColor: (id: string, mode: ThemeMode, key: keyof ModeColors, value: string) => void;
+  /** Back to automatic chart colours for one mode. */
+  resetChartColors: (id: string, mode: ThemeMode) => void;
   deleteScheme: (id: string) => void;
   /** Re-reads the saved theme (after a backup was restored). */
   reloadFromStorage: () => void;
@@ -71,6 +73,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   duplicateScheme: () => DEFAULT_SCHEME_ID,
   renameScheme: () => {},
   setSchemeColor: () => {},
+  resetChartColors: () => {},
   deleteScheme: () => {},
   reloadFromStorage: () => {},
 });
@@ -129,6 +132,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     renameScheme: (id, name) => updateCustom(id, (c) => ({ ...c, name })),
     setSchemeColor: (id, mode, key, color) =>
       updateCustom(id, (c) => ({ ...c, [mode]: { ...c[mode], [key]: color } })),
+    resetChartColors: (id, mode) =>
+      updateCustom(id, (c) => {
+        const colors = { ...c[mode] };
+        delete colors.chart;
+        delete colors.chart2;
+        delete colors.chart3;
+        return { ...c, [mode]: colors };
+      }),
     deleteScheme: (id) =>
       setState((s) => ({
         ...s,

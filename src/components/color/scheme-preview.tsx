@@ -47,6 +47,12 @@ export function SchemePreview({ theme }: { theme: ResolvedTheme }) {
         {charts.ordinal.map((color, i) => (
           <View key={`o${i}`} style={[styles.bar, { height: 16 + i * 6, backgroundColor: color }]} />
         ))}
+        <View style={styles.gap} />
+        <View style={styles.dots}>
+          {charts.categorical.map((color, i) => (
+            <View key={`p${i}`} style={[styles.dot, { backgroundColor: color }]} />
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -85,4 +91,6 @@ const styles = StyleSheet.create({
   chartCard: { alignItems: "flex-end", height: 72, gap: 6 },
   bar: { width: 14, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   gap: { width: spacing.md },
+  dots: { gap: 4, alignSelf: "center" },
+  dot: { width: 12, height: 12, borderRadius: 6 },
 });

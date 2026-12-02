@@ -22,12 +22,20 @@ export type BaseColors = {
   secondary: string;
 };
 
+/**
+ * Optional chart colours. Unset means automatic: bars follow the main colour, pie slices use the
+ * validated trio. `chart` is the bars/lines colour, the first pie slice and the base of the shades
+ * for ordered groups; `chart2`/`chart3` are the next two pie slices.
+ */
+export type ChartPicks = { chart?: string; chart2?: string; chart3?: string };
+export type ModeColors = BaseColors & ChartPicks;
+
 export type ColorScheme = {
   id: string;
   name: string;
   builtIn: boolean;
-  light: BaseColors;
-  dark: BaseColors;
+  light: ModeColors;
+  dark: ModeColors;
 };
 
 export type ChartColors = { categorical: readonly string[]; ordinal: readonly string[] };
@@ -37,10 +45,20 @@ export const BASE_FIELDS: readonly { key: keyof BaseColors; label: string; hint:
   { key: "background", label: "Background", hint: "Behind every screen" },
   { key: "surface", label: "Cards", hint: "Cards, fields and the tab bar" },
   { key: "text", label: "Text", hint: "Titles and body text" },
-  { key: "primary", label: "Main colour", hint: "Buttons, links and charts" },
+  { key: "primary", label: "Main colour", hint: "Buttons, links (and charts, unless set below)" },
   { key: "accent", label: "Highlight", hint: "Selections, frames and highlights" },
   { key: "secondary", label: "Secondary", hint: "Category chips" },
 ];
+
+export const CHART_FIELDS: readonly { key: keyof ChartPicks; label: string; hint: string }[] = [
+  { key: "chart", label: "Bars & lines", hint: "Also the first pie slice and the shades for ordered groups" },
+  { key: "chart2", label: "Second pie slice", hint: "E.g. your second category, or paperbacks" },
+  { key: "chart3", label: "Third pie slice", hint: "E.g. your third category, or e-books" },
+];
+
+export function hasChartPicks(colors: ModeColors): boolean {
+  return CHART_FIELDS.some(({ key }) => colors[key] != null);
+}
 
 export const DEFAULT_SCHEME_ID = "duck-pond";
 
@@ -162,22 +180,31 @@ export function resolveScheme(scheme: ColorScheme, mode: ThemeMode): ResolvedThe
  * Fills in the tokens a user doesn't pick, holding the contrast rules the app relies on:
  * muted text ≥ 4.5:1 on background and cards, chart marks ≥ 3:1 on cards, danger text ≥ 4.5:1.
  */
-export function deriveTheme(base: BaseColors, mode: ThemeMode): ResolvedTheme {
+export function deriveTheme(base: ModeColors, mode: ThemeMode): ResolvedTheme {
   const muted = ensureContrast(
     ensureContrast(mix(base.text, base.background, 0.45), base.background, 4.5),
     base.surface,
     4.5,
   );
-  // Charts use the main colour when it can work as a data colour; a near-grey main colour
-  // (e.g. black ink) falls back to the highlight, then the secondary, then Duck pond's orange.
+  // A picked chart colour is used as is (the editor warns when it's hard to see). Otherwise charts use
+  // the main colour when it can work as a data colour; a near-grey main colour (e.g. black ink)
+  // falls back to the highlight, then the secondary, then Duck pond's orange.
   const chart =
+    base.chart ??
     [base.primary, base.accent, base.secondary]
       .map((candidate) => fitChartColor(candidate, base.surface, mode))
-      .find((fitted) => fitted != null) ?? ensureContrast(palette[mode].chart, base.surface, 3);
+      .find((fitted) => fitted != null) ??
+    ensureContrast(palette[mode].chart, base.surface, 3);
+  const trio = chartPalette[mode].categorical;
 
   return {
     colors: {
-      ...base,
+      background: base.background,
+      surface: base.surface,
+      text: base.text,
+      primary: base.primary,
+      accent: base.accent,
+      secondary: base.secondary,
       muted,
       border: mix(base.surface, base.text, 0.12),
       onPrimary: readableOn(base.primary),
@@ -186,8 +213,8 @@ export function deriveTheme(base: BaseColors, mode: ThemeMode): ResolvedTheme {
       chart,
     },
     charts: {
-      // Named-slice hues stay the validated trio in every scheme — they encode identity, not theme.
-      categorical: chartPalette[mode].categorical,
+      // Named-slice hues default to the validated trio in every scheme — they encode identity, not theme.
+      categorical: [base.chart ?? trio[0], base.chart2 ?? trio[1], base.chart3 ?? trio[2]],
       ordinal: ordinalRamp(chart, base.surface, mode),
     },
   };
@@ -214,6 +241,16 @@ export function fitChartColor(color: string, surface: string, mode: ThemeMode): 
     if (!best || distance < best.distance) best = { hex, distance };
   }
   return best?.hex ?? null;
+}
+
+/**
+ * The colour at `position` (0–1) along an ordinal ramp, blending between its steps — so a chart with
+ * more groups than steps still gives every group its own shade.
+ */
+export function ordinalAt(ramp: readonly string[], position: number): string {
+  const at = Math.min(1, Math.max(0, position)) * (ramp.length - 1);
+  const low = Math.floor(at);
+  return low >= ramp.length - 1 ? ramp[ramp.length - 1] : mix(ramp[low], ramp[low + 1], at - low);
 }
 
 /**
