@@ -109,10 +109,10 @@ export async function seedSampleBooks(db: SQLiteDatabase) {
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const book of SAMPLE_BOOKS) await insertBookRow(txn, book);
   });
-  notifyLibraryChanged();
+  notifyLibraryChanged("sample");
 }
 
 export async function clearAllData(db: SQLiteDatabase) {
   await db.withExclusiveTransactionAsync(deleteAllBooks);
-  notifyLibraryChanged();
+  notifyLibraryChanged("sample");
 }

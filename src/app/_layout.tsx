@@ -11,6 +11,7 @@ import { ConfirmProvider } from "@/components/confirm-dialog";
 import { GooseProvider } from "@/components/goose/goose-visits";
 import { ToastProvider } from "@/components/toast";
 import { migrateDbIfNeeded } from "@/db/migrate";
+import { ReminderProvider } from "@/reminders/reminder-provider";
 import { BackupProvider } from "@/sync/backup-provider";
 import { BackgroundProvider } from "@/theme/background";
 import { ThemeProvider, useTheme } from "@/theme/use-theme";
@@ -63,18 +64,21 @@ function AppShell() {
       <GooseProvider>
         {/* Signs in to Supabase (when configured) and keeps the cloud backup up to date. */}
         <BackupProvider>
-          {/* Tabs live in (tabs); full-screen flows like the scanner and settings sit above them. */}
-          {/* The optional background picture, drawn by each screen (see ScreenBackground). */}
-          <BackgroundProvider>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen
-                name="scan"
-                options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
-              />
-              <Stack.Screen name="settings" />
-            </Stack>
-          </BackgroundProvider>
+          {/* Restarts the inactivity reminder's countdown whenever the library changes. */}
+          <ReminderProvider>
+            {/* Tabs live in (tabs); full-screen flows like the scanner and settings sit above them. */}
+            {/* The optional background picture, drawn by each screen (see ScreenBackground). */}
+            <BackgroundProvider>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen
+                  name="scan"
+                  options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
+                />
+                <Stack.Screen name="settings" />
+              </Stack>
+            </BackgroundProvider>
+          </ReminderProvider>
         </BackupProvider>
       </GooseProvider>
     </>

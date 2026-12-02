@@ -180,7 +180,7 @@ export async function restoreSnapshot(db: SQLiteDatabase, snapshot: Snapshot, se
     const value = snapshot.settings[key];
     if (value != null) settings.set(key, value);
   }
-  notifyLibraryChanged();
+  notifyLibraryChanged("restore");
   return snapshot.books.length;
 }
 

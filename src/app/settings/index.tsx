@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Switch, View } from "react-native";
 
 import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
@@ -12,6 +12,8 @@ import { Screen } from "@/components/screen";
 import { SegmentedControl } from "@/components/segmented-control";
 import { BackupSection } from "@/components/settings/backup-section";
 import { useToast } from "@/components/toast";
+import { REMINDER_DAYS, scheduleReminder } from "@/reminders/inactivity";
+import { useReminder } from "@/reminders/reminder-provider";
 import { BACKGROUND_STRENGTHS, useBackground } from "@/theme/background";
 import type { ColorScheme } from "@/theme/schemes";
 import { radii, spacing } from "@/theme/tokens";
@@ -65,6 +67,8 @@ export default function SettingsScreen() {
 
       <BackgroundSection />
 
+      <ReminderSection />
+
       <View style={styles.section}>
         <AppText variant="heading">Goose</AppText>
         <Card style={styles.gooseCard}>
@@ -94,6 +98,72 @@ export default function SettingsScreen() {
 
       <BackupSection />
     </Screen>
+  );
+}
+
+/** The one-off nudge after REMINDER_DAYS without changes to the library. */
+function ReminderSection() {
+  const { colors } = useTheme();
+  const reminder = useReminder();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [denied, setDenied] = useState(false);
+
+  if (!reminder.supported) return null;
+
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const result = await reminder.setEnabled(on);
+      setDenied(result === "denied");
+      if (result === "on") toast(`Reminder on — see you within ${REMINDER_DAYS} days!`, "reading");
+    } catch (error) {
+      toast(`Couldn't change the reminder: ${toError(error).message}`, "confused");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={styles.section}>
+      <AppText variant="heading">Reminder</AppText>
+      <Card style={styles.gooseCard}>
+        <View style={styles.flex}>
+          <AppText variant="label">Nudge me after {REMINDER_DAYS} quiet days</AppText>
+          <AppText variant="caption" color="muted">
+            One notification when you haven&apos;t added, changed or removed a book for {REMINDER_DAYS} days. Just
+            opening the app doesn&apos;t count.
+          </AppText>
+        </View>
+        <Switch
+          value={reminder.enabled}
+          disabled={busy}
+          onValueChange={toggle}
+          accessibilityLabel={`Reminder after ${REMINDER_DAYS} quiet days`}
+          trackColor={{ true: colors.primary, false: colors.border }}
+          thumbColor={colors.surface}
+        />
+      </Card>
+      {denied && (
+        <>
+          <AppText variant="caption" color="danger">
+            Notifications are switched off for Ducktionary on this phone.
+          </AppText>
+          <Button title="Open phone settings" variant="secondary" onPress={() => Linking.openSettings()} />
+        </>
+      )}
+      {__DEV__ && reminder.enabled && (
+        <Button
+          title="Send the reminder in 10 s (dev)"
+          variant="ghost"
+          onPress={async () => {
+            // The real countdown, shifted so it ends 10 seconds from now. Leave the app to see it.
+            await scheduleReminder(Date.now() - REMINDER_DAYS * 86_400_000 + 10_000);
+            toast("Reminder in 10 seconds — leave the app to see it.");
+          }}
+        />
+      )}
+    </View>
   );
 }
 

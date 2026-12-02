@@ -50,12 +50,26 @@
       ],
       "expo-sharing",
       [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#E8833A"
+        }
+      ],
+      [
+        "./plugins/with-notification-large-icon",
+        {
+          "image": "./assets/images/notification-goose.png"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Ducktionary uses your photos when you pick one as a book cover.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
