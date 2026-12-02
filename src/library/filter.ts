@@ -4,8 +4,9 @@
  * Pure, testable in Node.
  */
 import { SERIES_LENGTHS, sameSeries, seriesLengthGroup, seriesSize, type SeriesLength, type SeriesSizes } from "@/library/series";
-import type { Acquisition, Book, BookFormat, IsoDate } from "@/types";
+import type { Acquisition, Book, BookFormat, BookStatus, IsoDate } from "@/types";
 import { acquisitionLabel, formatLabel, formatPrice, isAcquisition, isFormat, isPriced } from "@/utils/book-attributes";
+import { isStatus, statusLabel } from "@/utils/book-status";
 import { formatDate, parseIsoDate, readingDays } from "@/utils/dates";
 import { LENGTH_CLASSES, lengthClass, type LengthClass } from "@/utils/length-class";
 import { STAR_GROUPS, starGroup, type StarGroup } from "@/utils/rating";
@@ -14,6 +15,8 @@ import { STAR_GROUPS, starGroup, type StarGroup } from "@/utils/rating";
 export type Range = { min?: number; max?: number };
 
 export type LibraryFilter = {
+  statuses?: BookStatus[];
+  /** Finished books only. */
   finished?: { from?: IsoDate; to?: IsoDate };
   categories?: string[];
   authors?: string[];
@@ -38,7 +41,13 @@ const lower = (s: string) => s.toLowerCase();
 /** `sizes` (see `seriesSizes`) is only needed for `seriesLengths`. */
 export function matchesFilter(book: Book, filter: LibraryFilter, sizes?: SeriesSizes): boolean {
   const f = filter;
-  if (f.finished && ((f.finished.from && book.finishedAt < f.finished.from) || (f.finished.to && book.finishedAt > f.finished.to))) {
+  if (f.statuses && !f.statuses.includes(book.status)) return false;
+  if (
+    f.finished &&
+    (!book.finishedAt ||
+      (f.finished.from && book.finishedAt < f.finished.from) ||
+      (f.finished.to && book.finishedAt > f.finished.to))
+  ) {
     return false;
   }
   if (f.categories && !book.categories.some((c) => f.categories!.map(lower).includes(lower(c)))) return false;
@@ -46,7 +55,10 @@ export function matchesFilter(book: Book, filter: LibraryFilter, sizes?: SeriesS
   if (f.stars && !f.stars.includes(starGroup(book.rating))) return false;
   if (f.lengthClasses && !f.lengthClasses.includes(lengthClass(book.pages))) return false;
   if (f.pages && (book.pages == null || !inRange(book.pages, f.pages))) return false;
-  if (f.readingDays && (!book.startedAt || !inRange(readingDays(book.startedAt, book.finishedAt), f.readingDays))) {
+  if (
+    f.readingDays &&
+    (!book.startedAt || !book.finishedAt || !inRange(readingDays(book.startedAt, book.finishedAt), f.readingDays))
+  ) {
     return false;
   }
   if (f.priceCents && (book.priceCents == null || !isPriced(book.acquisition) || !inRange(book.priceCents, f.priceCents))) {
@@ -101,6 +113,7 @@ const stars = (g: StarGroup | null) => (g == null ? "Not rated" : `${STAR_GROUPS
 export function filterChips(filter: LibraryFilter): { key: FilterKey; label: string }[] {
   const f = filter;
   const chips: { key: FilterKey; label: string }[] = [];
+  if (f.statuses) chips.push({ key: "statuses", label: list(f.statuses.map(statusLabel)) });
   if (f.series) chips.push({ key: "series", label: `Series: ${f.series}` });
   if (f.finished) chips.push({ key: "finished", label: spanLabel(f.finished) });
   if (f.categories) chips.push({ key: "categories", label: list(f.categories) });
@@ -159,7 +172,9 @@ export function decodeFilter(param: string | string[] | undefined): LibraryFilte
         ...(typeof raw.finished.to === "string" && ISO.test(raw.finished.to) ? { to: raw.finished.to } : {}),
       }
     : undefined;
+  const statuses = Array.isArray(raw.statuses) ? [...new Set(raw.statuses.filter(isStatus))] : [];
   const filter: LibraryFilter = {
+    statuses: statuses.length ? statuses : undefined,
     finished: finished && (finished.from || finished.to) ? finished : undefined,
     categories: strings(raw.categories),
     authors: strings(raw.authors),

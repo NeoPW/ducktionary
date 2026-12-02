@@ -7,8 +7,11 @@ import { LoadingScreen } from "@/components/screen";
 import { useBook } from "@/hooks/use-books";
 import type { Book } from "@/types";
 
-/** For `book/[id]` routes: loads that book and renders `children` with it, or loading / not-found. */
-export function RouteBook({ children }: { children: (book: Book) => ReactNode }) {
+/**
+ * For `book/[id]` routes: loads that book and renders `children` with it (and a way to load it again after a
+ * change made on the same screen), or loading / not-found.
+ */
+export function RouteBook({ children }: { children: (book: Book, reload: () => Promise<void>) => ReactNode }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const book = useBook(Number(id));
 
@@ -23,5 +26,5 @@ export function RouteBook({ children }: { children: (book: Book) => ReactNode })
       />
     );
   }
-  return children(book.data);
+  return children(book.data, book.reload);
 }

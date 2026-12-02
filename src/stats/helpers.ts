@@ -2,7 +2,7 @@ import type { Book } from "@/types";
 import { isPriced } from "@/utils/book-attributes";
 
 /** Books with a price that counts as money spent. */
-export function priced(books: Book[]): Book[] {
+export function priced<T extends Book>(books: T[]): T[] {
   return books.filter((b) => b.priceCents != null && isPriced(b.acquisition));
 }
 

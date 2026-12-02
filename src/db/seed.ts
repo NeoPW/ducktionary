@@ -24,6 +24,7 @@ function sample(
     authors,
     pages,
     coverUrl: coverUrlForIsbn(isbn),
+    status: "finished",
     startedAt,
     finishedAt,
     rating,
@@ -46,6 +47,7 @@ const SERIES: Record<string, [name: string, position: number]> = {
   "The Hero of Ages": ["Mistborn", 3],
   "The Three-Body Problem": ["Remembrance of Earth's Past", 1],
   "The Dark Forest": ["Remembrance of Earth's Past", 2],
+  "Death's End": ["Remembrance of Earth's Past", 3],
   "The Name of the Wind": ["The Kingkiller Chronicle", 1],
   "The Wise Man's Fear": ["The Kingkiller Chronicle", 2],
   Dune: ["Dune", 1],
@@ -97,6 +99,9 @@ const SAMPLE_BOOKS: BookDraft[] = [
   sample("9780143110439", "A Gentleman in Moscow", ["Amor Towles"], 462, "2026-08-10", "2026-09-05", 5, ["Historical fiction"], ["hardcover", "gift", null]),
   sample("9781635575637", "Piranesi", ["Susanna Clarke"], 272, "2026-09-12", "2026-09-19", 4.5, ["Fantasy", "Mystery"], ["hardcover", "bought", 21.99]),
   sample("9780451526342", "Animal Farm", ["George Orwell"], 141, "2026-09-21", "2026-09-23", 4.5, ["Classics", "Dystopia"], ["paperback", "bought", 6.5]),
+  // On the go and still waiting — the stats must leave these out.
+  { ...sample("9780765386632", "Death's End", ["Cixin Liu"], 604, "2026-10-01", "2026-10-01", null, ["Science fiction"], ["paperback", "bought", 14.99]), status: "reading", finishedAt: null },
+  { ...sample("9780618640157", "The Fellowship of the Ring", ["J. R. R. Tolkien"], 432, null, "2026-10-01", null, ["Fantasy", "Classics"], ["hardcover", "gift", null]), status: "not-started", finishedAt: null },
 ];
 
 /** Dev-only helpers to populate or wipe the library while building screens. */

@@ -40,6 +40,18 @@ function matchesText(book: Book, query: string) {
   ].some((field) => field.toLowerCase().includes(q));
 }
 
+/** "34 read · 1 reading · 2 not started" — only the statuses that occur. */
+function shelfSummary(books: Book[]): string {
+  const count = (status: Book["status"]) => books.filter((b) => b.status === status).length;
+  const read = count("finished");
+  const parts = [
+    read > 0 || books.length === 0 ? `${plural(read, BOOKS)} read` : null,
+    count("reading") > 0 ? `${count("reading")} reading` : null,
+    count("not-started") > 0 ? `${count("not-started")} not started` : null,
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
 export default function LibraryScreen() {
   const db = useSQLiteContext();
   const books = useBooks();
@@ -61,7 +73,7 @@ export default function LibraryScreen() {
       <EmptyScreen
         mood="sleepy"
         title="No books yet"
-        message="Honk one in! Scan a barcode or search for a book you've finished."
+        message="Honk one in! Scan a barcode or search for a book you've read, are reading or want to read."
         action={
           <>
             <Button title="Add a book" onPress={() => router.navigate("/add")} />
@@ -158,7 +170,7 @@ export default function LibraryScreen() {
             <AppText variant="caption" color="muted">
               {query.trim() || activeFilters
                 ? `${visible.length} of ${plural(total, BOOKS)}`
-                : `${plural(total, BOOKS)} read`}
+                : shelfSummary(books.data)}
             </AppText>
           </View>
         }

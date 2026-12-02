@@ -8,8 +8,11 @@ export type Book = {
   authors: string[];
   pages: number | null;
   coverUrl: string | null;
+  status: BookStatus;
+  /** Only "reading" and "finished" books have a start date (optional). */
   startedAt: IsoDate | null;
-  finishedAt: IsoDate;
+  /** Set exactly when the book is finished. */
+  finishedAt: IsoDate | null;
   /** ¼–5 in quarter-star steps, or null when unrated. */
   rating: number | null;
   comment: string | null;
@@ -22,6 +25,11 @@ export type Book = {
   series: BookSeries | null;
   createdAt: string;
 };
+
+/** A finished book — the only kind the stats count. */
+export type FinishedBook = Book & { status: "finished"; finishedAt: IsoDate };
+
+export type BookStatus = "finished" | "reading" | "not-started";
 
 export type BookSeries = { name: string; position: number | null };
 

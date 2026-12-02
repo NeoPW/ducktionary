@@ -96,6 +96,45 @@ const migrations: string[] = [
   CREATE INDEX books_finished_at ON books (finished_at);
   CREATE INDEX books_series ON books (series_id);
   `,
+  // v6: a reading status. Books being read or not started yet have no finish date, so finished_at becomes
+  // optional (another rebuild); a finish date belongs to finished books only. Every existing book was finished.
+  `
+  DELETE FROM book_categories
+    WHERE book_id NOT IN (SELECT id FROM books) OR category_id NOT IN (SELECT id FROM categories);
+  UPDATE books SET series_id = NULL WHERE series_id NOT IN (SELECT id FROM series);
+  CREATE TABLE books_new (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    isbn            TEXT,
+    title           TEXT NOT NULL,
+    authors         TEXT NOT NULL DEFAULT '[]',
+    pages           INTEGER,
+    cover_url       TEXT,
+    status          TEXT NOT NULL DEFAULT 'finished' CHECK (status IN ('finished', 'reading', 'not-started')),
+    started_at      TEXT,
+    finished_at     TEXT,
+    rating          REAL CHECK (rating IS NULL OR (rating >= 0.25 AND rating <= 5)),
+    comment         TEXT,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    price_cents     INTEGER,
+    format          TEXT,
+    acquisition     TEXT,
+    series_id       INTEGER REFERENCES series (id) ON DELETE SET NULL,
+    series_position REAL,
+    CHECK ((status = 'finished') = (finished_at IS NOT NULL)),
+    CHECK (status <> 'not-started' OR started_at IS NULL)
+  );
+  INSERT INTO books_new (id, isbn, title, authors, pages, cover_url, status, started_at, finished_at, rating,
+                         comment, created_at, price_cents, format, acquisition, series_id, series_position)
+    SELECT id, isbn, title, authors, pages, cover_url, 'finished', started_at, finished_at, rating,
+           comment, created_at, price_cents, format, acquisition, series_id, series_position
+    FROM books;
+  DELETE FROM sqlite_sequence WHERE name = 'books_new';
+  UPDATE sqlite_sequence SET name = 'books_new' WHERE name = 'books';
+  DROP TABLE books;
+  ALTER TABLE books_new RENAME TO books;
+  CREATE INDEX books_finished_at ON books (finished_at);
+  CREATE INDEX books_series ON books (series_id);
+  `,
 ];
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {

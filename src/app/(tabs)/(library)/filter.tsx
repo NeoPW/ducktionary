@@ -25,8 +25,9 @@ import {
 import { SERIES_LENGTHS, seriesSizes } from "@/library/series";
 import { radii, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
-import type { Acquisition, BookFormat, IsoDate } from "@/types";
+import type { Acquisition, BookFormat, BookStatus, IsoDate } from "@/types";
 import { ACQUISITIONS, FORMATS } from "@/utils/book-attributes";
+import { STATUSES } from "@/utils/book-status";
 import { BOOKS, plural } from "@/utils/format";
 import { LENGTH_CLASSES, type LengthClass } from "@/utils/length-class";
 import { STAR_GROUPS, type StarGroup } from "@/utils/rating";
@@ -52,7 +53,7 @@ export default function FilterScreen() {
   const setList = <K extends FilterKey>(key: K, values: unknown[]) =>
     set(key, (values.length ? values : undefined) as LibraryFilter[K]);
 
-  const years = [...new Set(library.map((b) => b.finishedAt.slice(0, 4)))].sort().reverse();
+  const years = [...new Set(library.flatMap((b) => (b.finishedAt ? [b.finishedAt.slice(0, 4)] : [])))].sort().reverse();
   const yearOf = (f: LibraryFilter) => {
     const from = f.finished?.from;
     const to = f.finished?.to;
@@ -92,6 +93,13 @@ export default function FilterScreen() {
             ))}
           </View>
         )}
+
+        <MultiChoiceChips<BookStatus>
+          label="Status"
+          options={STATUSES}
+          values={filter.statuses ?? []}
+          onChange={(values) => setList("statuses", values)}
+        />
 
         <View style={styles.section}>
           <ChoiceChips

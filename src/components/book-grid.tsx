@@ -5,8 +5,10 @@ import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "reac
 import { AppText } from "@/components/app-text";
 import { BookCover } from "@/components/book-cover";
 import { StarRating } from "@/components/star-rating";
+import { StatusTag } from "@/components/status-tag";
 import { fonts, spacing } from "@/theme/tokens";
 import type { Book } from "@/types";
+import { statusLabel } from "@/utils/book-status";
 
 type BookGridProps = {
   books: Book[];
@@ -46,11 +48,21 @@ function BookTile({ book, width }: { book: Book; width: number }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${book.title}, ${book.authors.join(", ")}`}
+      accessibilityLabel={[book.title, book.authors.join(", "), book.status !== "finished" && statusLabel(book.status)]
+        .filter(Boolean)
+        .join(", ")}
       onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id } })}
       style={({ pressed }) => [{ width, opacity: pressed ? 0.8 : 1 }]}
     >
-      <BookCover title={book.title} coverUrl={book.coverUrl} width={width} />
+      <View>
+        <BookCover title={book.title} coverUrl={book.coverUrl} width={width} />
+        {/* Finished is what most books are; only the others get a tag. */}
+        {book.status !== "finished" && (
+          <View style={styles.tag}>
+            <StatusTag status={book.status} />
+          </View>
+        )}
+      </View>
       <View style={styles.caption}>
         <AppText variant="label" numberOfLines={2} style={styles.title}>
           {book.title}
@@ -65,5 +77,6 @@ const styles = StyleSheet.create({
   content: { padding: PADDING, gap: GAP, flexGrow: 1 },
   row: { gap: GAP },
   caption: { marginTop: spacing.sm, gap: spacing.xs },
+  tag: { position: "absolute", top: spacing.xs, left: spacing.xs, right: spacing.xs },
   title: { fontFamily: fonts.serif, fontSize: 13, lineHeight: 17 },
 });

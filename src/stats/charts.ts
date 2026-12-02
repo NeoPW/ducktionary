@@ -2,7 +2,7 @@ import type { LibraryFilter, Range } from "@/library/filter";
 import { SERIES_LENGTHS, seriesLengthGroup, seriesSize, seriesSizes } from "@/library/series";
 import { priced, topCounts } from "@/stats/helpers";
 import { dayIndex, daysInMonth, isoFromDayIndex, isoOf, type DateSpan } from "@/stats/range";
-import type { Book } from "@/types";
+import type { Book, FinishedBook } from "@/types";
 import { ACQUISITIONS, FORMATS, isPriced } from "@/utils/book-attributes";
 import { parseIsoDate, readingDays } from "@/utils/dates";
 import { BOOKS, PAGES, plural, type Unit } from "@/utils/format";
@@ -73,11 +73,11 @@ const MAX_ROWS = 8;
 export const PIE_COLOURS = 3;
 
 /**
- * @param books books in the selected span
+ * @param books books finished in the selected span
  * @param library every book — named pie slices take their colour from library-wide rank, so
  *   "Fantasy" keeps its colour when the range changes.
  */
-export function buildChart(kind: ChartKind, books: Book[], span: DateSpan, library: Book[] = books): ChartData {
+export function buildChart(kind: ChartKind, books: FinishedBook[], span: DateSpan, library: Book[] = books): ChartData {
   switch (kind) {
     case "books-over-time":
       return {
@@ -414,7 +414,12 @@ export function timeBuckets(span: DateSpan): Bucket[] {
   return buckets;
 }
 
-function overTime(books: Book[], span: DateSpan, amount: (book: Book) => number, extra: LibraryFilter = {}): Bar[] {
+function overTime(
+  books: FinishedBook[],
+  span: DateSpan,
+  amount: (book: Book) => number,
+  extra: LibraryFilter = {},
+): Bar[] {
   return timeBuckets(span).map((bucket) => ({
     key: bucket.key,
     label: bucket.label,

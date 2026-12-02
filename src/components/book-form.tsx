@@ -13,11 +13,13 @@ import { CoverPicker } from "@/components/form/cover-picker";
 import { DateField } from "@/components/form/date-field";
 import { RatingField } from "@/components/form/rating-field";
 import { ScreenBackground } from "@/components/screen-background";
+import { SegmentedControl } from "@/components/segmented-control";
 import { FieldShell, TextField } from "@/components/form/text-field";
 import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
-import type { BookDraft } from "@/types";
+import type { BookDraft, BookStatus } from "@/types";
 import { ACQUISITIONS, FORMATS, isPriced } from "@/utils/book-attributes";
+import { STATUSES } from "@/utils/book-status";
 import { draftToForm, formToDraft, type BookFormErrors, type BookFormState } from "@/utils/book-form";
 import { todayIso } from "@/utils/dates";
 import { toError } from "@/utils/errors";
@@ -79,6 +81,17 @@ export function BookForm({
     if (key in errors) setErrors((current) => ({ ...current, [key]: undefined }));
   };
 
+  // Fill in today for the date the new status asks for; other dates stay (hidden) so switching back restores them.
+  const changeStatus = (status: BookStatus) => {
+    setForm((current) => ({
+      ...current,
+      status,
+      finishedAt: status === "finished" ? (current.finishedAt ?? today) : current.finishedAt,
+      startedAt: status === "reading" ? (current.startedAt ?? today) : current.startedAt,
+    }));
+    setErrors((current) => ({ ...current, startedAt: undefined, finishedAt: undefined }));
+  };
+
   const submit = async () => {
     const result = formToDraft(form, today);
     if (!result.ok) {
@@ -131,6 +144,8 @@ export function BookForm({
           </View>
         </View>
 
+        <SegmentedControl options={STATUSES} value={form.status} onChange={changeStatus} />
+
         <TextField
           label="Title *"
           value={form.title}
@@ -145,22 +160,26 @@ export function BookForm({
           onChange={(authors) => update("authors", authors)}
           placeholder="Add an author and press enter"
         />
-        <DateField
-          label="Finished *"
-          value={form.finishedAt}
-          onChange={(date) => update("finishedAt", date)}
-          minimumDate={form.startedAt}
-          maximumDate={today}
-          error={errors.finishedAt}
-        />
-        <DateField
-          label="Started"
-          value={form.startedAt}
-          onChange={(date) => update("startedAt", date)}
-          maximumDate={form.finishedAt ?? today}
-          clearable
-          error={errors.startedAt}
-        />
+        {form.status === "finished" && (
+          <DateField
+            label="Finished *"
+            value={form.finishedAt}
+            onChange={(date) => update("finishedAt", date)}
+            minimumDate={form.startedAt}
+            maximumDate={today}
+            error={errors.finishedAt}
+          />
+        )}
+        {form.status !== "not-started" && (
+          <DateField
+            label="Started"
+            value={form.startedAt}
+            onChange={(date) => update("startedAt", date)}
+            maximumDate={form.status === "finished" ? (form.finishedAt ?? today) : today}
+            clearable
+            error={errors.startedAt}
+          />
+        )}
         <RatingField value={form.rating} onChange={(rating) => update("rating", rating)} />
         <ChipInput
           label="Categories"

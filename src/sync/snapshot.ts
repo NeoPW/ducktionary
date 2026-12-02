@@ -11,15 +11,17 @@ import { notifyLibraryChanged } from "@/db/events";
 import { BACKUP_SETTING_KEYS, type SettingKey } from "@/storage/keys";
 import type { Book, BookDraft } from "@/types";
 import { isAcquisition, isFormat } from "@/utils/book-attributes";
+import { isStatus } from "@/utils/book-status";
 import { isValidCoverUrl } from "@/utils/cover";
 import { MAX_RATING, RATING_STEP } from "@/utils/rating";
 
 /**
  * Bump when the snapshot shape changes; older formats must keep restoring.
  * 1: first version · 2: books have a `series` (format 1 backups restore without series) ·
- * 3: a cover can be a photo from the device (a JPEG data URI).
+ * 3: a cover can be a photo from the device (a JPEG data URI) ·
+ * 4: books have a `status`, and only finished books have a `finishedAt` (older backups: every book finished).
  */
-export const SNAPSHOT_FORMAT = 3;
+export const SNAPSHOT_FORMAT = 4;
 
 
 export type SnapshotBook = Omit<Book, "id">;
@@ -82,7 +84,12 @@ function checkBook(b: unknown, index: number): SnapshotBook {
   if (!text(b.title, 500) || !b.title.trim()) throw new SnapshotError(`${where} has no title.`);
   if (!texts(b.authors, 50, 300)) throw new SnapshotError(`${where} has an invalid author list.`);
   if (!texts(b.categories, 50, 100)) throw new SnapshotError(`${where} has an invalid category list.`);
-  if (!(text(b.finishedAt, 10) && ISO_DATE.test(b.finishedAt))) throw new SnapshotError(`${where} has no valid finish date.`);
+  const status = b.status ?? "finished"; // missing before format 4
+  if (!isStatus(status)) throw new SnapshotError(`${where} has an unknown reading status.`);
+  const finishedAt = status === "finished" ? b.finishedAt : null;
+  if (status === "finished" && !(text(finishedAt, 10) && ISO_DATE.test(finishedAt))) {
+    throw new SnapshotError(`${where} has no valid finish date.`);
+  }
   if (!(b.startedAt === null || (text(b.startedAt, 10) && ISO_DATE.test(b.startedAt)))) {
     throw new SnapshotError(`${where} has an invalid start date.`);
   }
@@ -112,8 +119,9 @@ function checkBook(b: unknown, index: number): SnapshotBook {
     title: b.title,
     authors: b.authors,
     categories: b.categories,
-    finishedAt: b.finishedAt,
-    startedAt: b.startedAt as string | null,
+    status,
+    finishedAt: finishedAt as string | null,
+    startedAt: status === "not-started" ? null : (b.startedAt as string | null),
     isbn: b.isbn as string | null,
     coverUrl: b.coverUrl as string | null,
     comment: b.comment as string | null,

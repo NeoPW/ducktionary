@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { notifyLibraryChanged } from "@/db/events";
 import type { Book, BookDraft } from "@/types";
 import { isAcquisition, isFormat, isPriced } from "@/utils/book-attributes";
+import { isStatus } from "@/utils/book-status";
 import { normalizeRating } from "@/utils/rating";
 
 type BookRow = {
@@ -12,8 +13,9 @@ type BookRow = {
   authors: string;
   pages: number | null;
   cover_url: string | null;
+  status: string;
   started_at: string | null;
-  finished_at: string;
+  finished_at: string | null;
   rating: number | null;
   comment: string | null;
   price_cents: number | null;
@@ -42,6 +44,7 @@ function toBook(row: BookRow): Book {
     authors: JSON.parse(row.authors) as string[],
     pages: row.pages,
     coverUrl: row.cover_url,
+    status: isStatus(row.status) ? row.status : "finished",
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     rating: row.rating,
@@ -73,14 +76,18 @@ function cleanList(values: string[]): string[] {
 function toParams(draft: BookDraft) {
   const title = draft.title.trim();
   if (!title) throw new Error("A book needs a title.");
+  // A finish date belongs to finished books only; a book not started yet has no start date either.
+  const finished = draft.status === "finished";
+  if (finished && !draft.finishedAt) throw new Error("A finished book needs a finish date.");
   return {
     $isbn: draft.isbn?.trim() || null,
     $title: title,
     $authors: JSON.stringify(cleanList(draft.authors)),
     $pages: draft.pages != null && draft.pages > 0 ? Math.round(draft.pages) : null,
     $cover_url: draft.coverUrl || null,
-    $started_at: draft.startedAt || null,
-    $finished_at: draft.finishedAt,
+    $status: draft.status,
+    $started_at: draft.status === "not-started" ? null : draft.startedAt || null,
+    $finished_at: finished ? draft.finishedAt : null,
     $rating: normalizeRating(draft.rating),
     $comment: draft.comment?.trim() || null,
     // Prices only belong to bought books; a gift or loan never counts as money spent.
@@ -132,10 +139,15 @@ async function deleteUnusedCategories(db: SQLiteDatabase) {
   );
 }
 
-/** All finished books, most recently finished first. */
+/**
+ * Every book: the ones being read first (most recently started first), then finished ones (most recently
+ * finished first), then the ones not started yet (most recently added first).
+ */
 export async function listBooks(db: SQLiteDatabase): Promise<Book[]> {
   const rows = await db.getAllAsync<BookRow>(
-    `${SELECT_BOOKS} ORDER BY b.finished_at DESC, b.created_at DESC, b.id DESC`,
+    `${SELECT_BOOKS}
+     ORDER BY CASE b.status WHEN 'reading' THEN 0 WHEN 'finished' THEN 1 ELSE 2 END,
+              b.finished_at DESC, b.started_at DESC, b.created_at DESC, b.id DESC`,
   );
   return rows.map(toBook);
 }
@@ -160,9 +172,9 @@ export async function insertBook(db: SQLiteDatabase, draft: BookDraft): Promise<
  */
 export async function insertBookRow(txn: SQLiteDatabase, draft: BookDraft, createdAt?: string): Promise<number> {
   const result = await txn.runAsync(
-    `INSERT INTO books (isbn, title, authors, pages, cover_url, started_at, finished_at, rating, comment,
+    `INSERT INTO books (isbn, title, authors, pages, cover_url, status, started_at, finished_at, rating, comment,
                         price_cents, format, acquisition, series_id, series_position, created_at)
-     VALUES ($isbn, $title, $authors, $pages, $cover_url, $started_at, $finished_at, $rating, $comment,
+     VALUES ($isbn, $title, $authors, $pages, $cover_url, $status, $started_at, $finished_at, $rating, $comment,
              $price_cents, $format, $acquisition, $series_id, $series_position,
              COALESCE($created_at, datetime('now')))`,
     { ...toParams(draft), $series_id: await seriesId(txn, draft.series), $created_at: createdAt ?? null },
@@ -177,7 +189,7 @@ export async function updateBook(db: SQLiteDatabase, id: number, draft: BookDraf
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(
       `UPDATE books SET isbn = $isbn, title = $title, authors = $authors, pages = $pages,
-         cover_url = $cover_url, started_at = $started_at, finished_at = $finished_at,
+         cover_url = $cover_url, status = $status, started_at = $started_at, finished_at = $finished_at,
          rating = $rating, comment = $comment,
          price_cents = $price_cents, format = $format, acquisition = $acquisition,
          series_id = $series_id, series_position = $series_position

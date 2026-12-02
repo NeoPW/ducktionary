@@ -16,7 +16,7 @@ import type { DateSpan } from "@/stats/range";
 import { SETTING_KEYS } from "@/storage/keys";
 import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
-import type { Book } from "@/types";
+import type { Book, FinishedBook } from "@/types";
 import { formatPrice } from "@/utils/book-attributes";
 
 const OPTIONS = CHARTS.map((c) => ({ value: c.kind, label: c.label }));
@@ -24,8 +24,8 @@ const STYLE_LABELS: Record<ChartStyle, string> = { bar: "Bars", line: "Line", pi
 const ALL_STYLES: ChartStyle[] = ["bar", "line", "pie"];
 
 type ChartSectionProps = {
-  /** Books in the selected span. */
-  books: Book[];
+  /** Books finished in the selected span. */
+  books: FinishedBook[];
   span: DateSpan;
   /** The whole library — keeps pie colours stable across ranges. */
   library: Book[];

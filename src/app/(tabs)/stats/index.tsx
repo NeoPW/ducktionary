@@ -20,6 +20,7 @@ import { SETTING_KEYS } from "@/storage/keys";
 import { fonts, spacing } from "@/theme/tokens";
 import type { IsoDate } from "@/types";
 import { formatPrice } from "@/utils/book-attributes";
+import { finishedBooks } from "@/utils/book-status";
 import { toIsoDate, todayIso } from "@/utils/dates";
 import { BOOKS, plural } from "@/utils/format";
 
@@ -59,7 +60,8 @@ export default function StatsScreen() {
       <EmptyScreen mood="confused" title="Couldn't load your stats" message={books.error.message} />
     );
   }
-  if (books.data.length === 0) {
+  const finished = finishedBooks(books.data);
+  if (finished.length === 0) {
     return (
       <EmptyScreen
         mood="reading"
@@ -69,7 +71,8 @@ export default function StatsScreen() {
     );
   }
 
-  const earliest = books.data[books.data.length - 1].finishedAt; // list is newest first
+  const earliest = finished[finished.length - 1].finishedAt; // list is newest first
+  const reading = books.data.filter((b) => b.status === "reading").length;
   const [firstYear, firstMonth] = earliest.split("-").map(Number);
 
   const range: StatsRange =
@@ -126,7 +129,7 @@ export default function StatsScreen() {
         </View>
       )}
 
-      <Hero summary={summary} range={range} />
+      <Hero summary={summary} range={range} reading={reading} />
 
       {summary.books > 0 && (
         <>
@@ -139,7 +142,7 @@ export default function StatsScreen() {
   );
 }
 
-function Hero({ summary, range }: { summary: Summary; range: StatsRange }) {
+function Hero({ summary, range, reading }: { summary: Summary; range: StatsRange; reading: number }) {
   const when =
     range.kind === "all" ? "in total" : range.kind === "custom" ? `from ${rangeLabel(range)}` : `in ${rangeLabel(range)}`;
 
@@ -156,6 +159,11 @@ function Hero({ summary, range }: { summary: Summary; range: StatsRange }) {
         {summary.books === 0 && (
           <AppText variant="caption" color="muted" style={styles.heroHint}>
             Quiet period — pick another range above.
+          </AppText>
+        )}
+        {reading > 0 && (
+          <AppText variant="caption" color="muted" style={styles.heroHint}>
+            {plural(reading, BOOKS)} on the go — {reading === 1 ? "it counts" : "they count"} once finished.
           </AppText>
         )}
       </View>

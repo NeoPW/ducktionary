@@ -10,27 +10,31 @@ import { CategoryChips } from "@/components/category-chips";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RouteBook } from "@/components/route-book";
 import { Screen } from "@/components/screen";
+import { SegmentedControl } from "@/components/segmented-control";
 import { StarRating } from "@/components/star-rating";
 import { useToast } from "@/components/toast";
-import { deleteBook } from "@/db/books";
+import { deleteBook, updateBook } from "@/db/books";
 import { useBooks } from "@/hooks/use-books";
 import { encodeFilter } from "@/library/filter";
 import { sameSeries, seriesOrder } from "@/library/series";
 import { radii, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
-import type { Book } from "@/types";
+import type { Book, BookStatus } from "@/types";
 import { acquisitionLabel, formatLabel, formatPrice } from "@/utils/book-attributes";
-import { formatDate, readingDays } from "@/utils/dates";
+import { bookToDraft } from "@/utils/book-draft";
+import { STATUSES, statusLabel, withStatus } from "@/utils/book-status";
+import { formatDate, readingDays, todayIso } from "@/utils/dates";
+import { toError } from "@/utils/errors";
 import { BOOKS, DAYS, plural } from "@/utils/format";
 import { lengthClassLabel } from "@/utils/length-class";
 
 type Fact = [label: string, value: string];
 
 export default function BookDetailScreen() {
-  return <RouteBook>{(book) => <BookDetail book={book} />}</RouteBook>;
+  return <RouteBook>{(book, reload) => <BookDetail book={book} reload={reload} />}</RouteBook>;
 }
 
-function BookDetail({ book }: { book: Book }) {
+function BookDetail({ book, reload }: { book: Book; reload: () => Promise<void> }) {
   const db = useSQLiteContext();
   const toast = useToast();
   const confirm = useConfirm();
@@ -48,10 +52,35 @@ function BookDetail({ book }: { book: Book }) {
     toast(`“${book.title}” was removed.`, "sleepy");
   };
 
-  const facts: Fact[] = [["Finished", formatDate(book.finishedAt)]];
+  // Finishing sets today as the finish date, starting sets today as the start date (unless there is one); the
+  // edit screen can change either afterwards.
+  const changeStatus = async (status: BookStatus) => {
+    if (status === book.status) return;
+    if (book.finishedAt && status !== "finished") {
+      const ok = await confirm({
+        title: `Mark as ${statusLabel(status).toLowerCase()}?`,
+        message: `The finish date (${formatDate(book.finishedAt)}) is removed and the book no longer counts in your stats.`,
+        confirmText: "Change",
+      });
+      if (!ok) return;
+    }
+    try {
+      await updateBook(db, book.id, withStatus(bookToDraft(book), status, todayIso()));
+      await reload();
+    } catch (error) {
+      toast(toError(error).message, "confused");
+    }
+  };
+
+  const facts: Fact[] = [];
+  if (book.finishedAt) facts.push(["Finished", formatDate(book.finishedAt)]);
   if (book.startedAt) {
     facts.push(["Started", formatDate(book.startedAt)]);
-    facts.push(["Reading time", plural(readingDays(book.startedAt, book.finishedAt), DAYS)]);
+    facts.push(
+      book.finishedAt
+        ? ["Reading time", plural(readingDays(book.startedAt, book.finishedAt), DAYS)]
+        : ["Reading for", plural(readingDays(book.startedAt, todayIso()), DAYS)],
+    );
   }
   if (book.pages) facts.push(["Length", `${lengthClassLabel(book.pages)} · ${book.pages} pages`]);
   if (book.isbn) facts.push(["ISBN", book.isbn]);
@@ -78,6 +107,8 @@ function BookDetail({ book }: { book: Book }) {
           ),
         }}
       />
+      <SegmentedControl options={STATUSES} value={book.status} onChange={changeStatus} />
+
       <View style={styles.hero}>
         <BookCover title={book.title} coverUrl={book.coverUrl} width={150} />
         <AppText variant="title" style={styles.center}>
@@ -97,7 +128,7 @@ function BookDetail({ book }: { book: Book }) {
         )}
       </View>
 
-      <FactCard facts={facts} />
+      {facts.length > 0 && <FactCard facts={facts} />}
 
       {book.series && <SeriesCard book={book} />}
 
@@ -126,6 +157,8 @@ function SeriesCard({ book }: { book: Book }) {
     .filter((b) => b.series && sameSeries(b.series.name, series.name))
     .sort(seriesOrder);
   const where = series.position != null ? `Book ${String(series.position).replace(".", ",")}` : null;
+  const read = members.filter((m) => m.status === "finished").length;
+  const readLabel = read === members.length ? `${plural(read, BOOKS)} read` : `${read} of ${members.length} read`;
 
   return (
     <Card style={styles.card}>
@@ -134,7 +167,7 @@ function SeriesCard({ book }: { book: Book }) {
           {series.name}
         </AppText>
         <AppText variant="caption" color="muted">
-          {[where, `${plural(members.length, BOOKS)} read`].filter(Boolean).join(" · ")}
+          {[where, readLabel].filter(Boolean).join(" · ")}
         </AppText>
       </View>
       {members.map((member) => {
@@ -154,7 +187,11 @@ function SeriesCard({ book }: { book: Book }) {
                 {member.title}
               </AppText>
               <AppText variant="caption" color="muted">
-                {current ? "This book" : `Finished ${formatDate(member.finishedAt)}`}
+                {current
+                  ? "This book"
+                  : member.finishedAt
+                    ? `Finished ${formatDate(member.finishedAt)}`
+                    : statusLabel(member.status)}
               </AppText>
             </View>
             {member.series?.position != null && (

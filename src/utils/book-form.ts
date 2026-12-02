@@ -1,5 +1,5 @@
 import { coverUrlForIsbn } from "@/api/open-library";
-import type { Acquisition, BookDraft, BookFormat, IsoDate } from "@/types";
+import type { Acquisition, BookDraft, BookFormat, BookStatus, IsoDate } from "@/types";
 import { formatPrice, isPriced, parsePrice } from "@/utils/book-attributes";
 import { normalizeIsbn } from "@/utils/isbn";
 
@@ -10,6 +10,8 @@ export type BookFormState = {
   isbn: string;
   pages: string;
   coverUrl: string | null;
+  status: BookStatus;
+  /** Kept while switching status in the form, so switching back restores them; saved only where they belong. */
   startedAt: IsoDate | null;
   finishedAt: IsoDate | null;
   rating: number | null;
@@ -35,6 +37,7 @@ export function draftToForm(draft: BookDraft): BookFormState {
     isbn: draft.isbn ?? "",
     pages: draft.pages != null ? String(draft.pages) : "",
     coverUrl: draft.coverUrl,
+    status: draft.status,
     startedAt: draft.startedAt,
     finishedAt: draft.finishedAt,
     rating: draft.rating,
@@ -69,8 +72,12 @@ export function formToDraft(
     errors.pages = "Pages should be a whole number.";
   }
 
-  if (!form.finishedAt) errors.finishedAt = "When did you finish it?";
-  else if (form.finishedAt > today) errors.finishedAt = "That's in the future — no time-travelling geese.";
+  // Dates only count where the status has them: no finish date unless finished, no start date unless started.
+  const finished = form.status === "finished";
+  const finishedAt = finished ? form.finishedAt : null;
+  const startedAt = form.status === "not-started" ? null : form.startedAt;
+  if (finished && !finishedAt) errors.finishedAt = "When did you finish it?";
+  else if (finishedAt && finishedAt > today) errors.finishedAt = "That's in the future — no time-travelling geese.";
 
   // Only bought books carry a price; for gifts and loans the field is hidden and ignored.
   const priceCents = isPriced(form.acquisition) ? parsePrice(form.price) : null;
@@ -86,13 +93,13 @@ export function formToDraft(
     errors.seriesPosition = "Use a number like 2.";
   }
 
-  if (form.startedAt && form.startedAt > today) {
+  if (startedAt && startedAt > today) {
     errors.startedAt = "That's in the future.";
-  } else if (form.startedAt && form.finishedAt && form.startedAt > form.finishedAt) {
+  } else if (startedAt && finishedAt && startedAt > finishedAt) {
     errors.startedAt = "Started after you finished?";
   }
 
-  if (Object.keys(errors).length > 0 || !form.finishedAt) return { ok: false, errors };
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   return {
     ok: true,
@@ -102,8 +109,9 @@ export function formToDraft(
       isbn,
       pages,
       coverUrl: form.coverUrl ?? (isbn ? coverUrlForIsbn(isbn) : null),
-      startedAt: form.startedAt,
-      finishedAt: form.finishedAt,
+      status: form.status,
+      startedAt,
+      finishedAt,
       rating: form.rating,
       comment: form.comment.trim() || null,
       categories: form.categories,

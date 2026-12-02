@@ -8,6 +8,7 @@ export function blankDraft(today: IsoDate, prefill: Partial<BookDraft> = {}): Bo
     authors: [],
     pages: null,
     coverUrl: null,
+    status: "finished",
     startedAt: null,
     finishedAt: today,
     rating: null,

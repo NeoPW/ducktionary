@@ -41,9 +41,9 @@ export function sameSeries(a: string, b: string): boolean {
   return seriesKey(a) === seriesKey(b);
 }
 
-/** A series' books in reading order: by number in the series, then by finish date. */
+/** A series' books in reading order: by number in the series, then by finish date (unfinished books last). */
 export function seriesOrder(a: Book, b: Book): number {
   const pa = a.series?.position ?? Infinity;
   const pb = b.series?.position ?? Infinity;
-  return pa - pb || a.finishedAt.localeCompare(b.finishedAt);
+  return pa - pb || (a.finishedAt ?? "9999").localeCompare(b.finishedAt ?? "9999");
 }

@@ -1,11 +1,13 @@
 import { seriesOrder, seriesSizes } from "@/library/series";
 import { priced, topCounts } from "@/stats/helpers";
 import { dayIndex, elapsedDays, type DateSpan } from "@/stats/range";
-import type { Book, IsoDate } from "@/types";
+import type { Book, FinishedBook, IsoDate } from "@/types";
+import { isFinished } from "@/utils/book-status";
 import { readingDays } from "@/utils/dates";
 
-export function booksInSpan(books: Book[], span: DateSpan): Book[] {
-  return books.filter((book) => book.finishedAt >= span.from && book.finishedAt <= span.to);
+/** The books finished within the span (books being read or not started never count). */
+export function booksInSpan(books: Book[], span: DateSpan): FinishedBook[] {
+  return books.filter(isFinished).filter((book) => book.finishedAt >= span.from && book.finishedAt <= span.to);
 }
 
 export type Summary = {
@@ -40,7 +42,7 @@ export type Summary = {
  * `books` should already be limited to the span (see `booksInSpan`), newest first; `library` is every book (a
  * series' length counts all its books).
  */
-export function summarize(books: Book[], span: DateSpan, today: IsoDate, library: Book[] = books): Summary {
+export function summarize(books: FinishedBook[], span: DateSpan, today: IsoDate, library: Book[] = books): Summary {
   const withPages = books.filter((b) => b.pages != null);
   const rated = books.filter((b) => b.rating != null);
   const timed = books
@@ -92,7 +94,7 @@ function longestSeries(books: Book[], library: Book[]): Summary["longestSeries"]
 }
 
 /** Union of reading intervals clipped to the span — overlapping books count each day once. */
-export function countReadingDays(books: Book[], span: DateSpan): number {
+export function countReadingDays(books: FinishedBook[], span: DateSpan): number {
   const spanStart = dayIndex(span.from);
   const spanEnd = dayIndex(span.to);
   const intervals = books
