@@ -94,19 +94,69 @@ export function readableOn(background: string, dark = "#1A1A1A", light = "#FFFFF
   return contrast(background, light) >= contrast(background, dark) ? light : dark;
 }
 
-/** OKLCH lightness (0–1) and chroma — the space the chart palette checks are defined in. */
-export function oklch(hex: string): { l: number; c: number } {
+type Triple = readonly [number, number, number];
+
+function linearRgb(hex: string): Triple {
   const lin = (v: number) => {
     const c = v / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
-  const { r: R, g: G, b: B } = hexToRgb(hex);
-  const [r, g, b] = [lin(R), lin(G), lin(B)];
+  const { r, g, b } = hexToRgb(hex);
+  return [lin(r), lin(g), lin(b)];
+}
+
+function oklab([r, g, b]: Triple): Triple {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return { l: L, c: Math.sqrt(A * A + Bb * Bb) };
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** OKLCH lightness (0–1) and chroma — the space the chart palette checks are defined in. */
+export function oklch(hex: string): { l: number; c: number } {
+  const [l, a, b] = oklab(linearRgb(hex));
+  return { l, c: Math.sqrt(a * a + b * b) };
+}
+
+// Red- and green-blind simulation in linear RGB (Machado et al. 2009, full severity).
+const PROTAN: readonly Triple[] = [
+  [0.152286, 1.052583, -0.204868],
+  [0.114503, 0.786281, 0.099216],
+  [-0.003882, -0.048116, 1.051998],
+];
+const DEUTAN: readonly Triple[] = [
+  [0.367322, 0.860646, -0.227968],
+  [0.280085, 0.672501, 0.047413],
+  [-0.01182, 0.04294, 0.968881],
+];
+
+function simulate(rgb: Triple, matrix: readonly Triple[]): Triple {
+  const channel = (row: Triple) =>
+    Math.min(1, Math.max(0, row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]));
+  return [channel(matrix[0]), channel(matrix[1]), channel(matrix[2])];
+}
+
+/** A colour as seen with normal, red-blind and green-blind vision; compare two with `separation`. */
+export type SeenColor = { normal: Triple; protan: Triple; deutan: Triple };
+
+export function seenColor(hex: string): SeenColor {
+  const rgb = linearRgb(hex);
+  return { normal: oklab(rgb), protan: oklab(simulate(rgb, PROTAN)), deutan: oklab(simulate(rgb, DEUTAN)) };
+}
+
+/**
+ * How well two colours can be told apart; 1 or more passes the dataviz palette validator (OKLab
+ * distance ≥ 0.15 with normal vision and ≥ 0.08 when colour-blind).
+ */
+export function separation(a: SeenColor, b: SeenColor): number {
+  const distance = (x: Triple, y: Triple) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  return Math.min(
+    distance(a.normal, b.normal) / 0.15,
+    distance(a.protan, b.protan) / 0.08,
+    distance(a.deutan, b.deutan) / 0.08,
+  );
 }

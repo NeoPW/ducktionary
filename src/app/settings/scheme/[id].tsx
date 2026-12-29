@@ -166,8 +166,9 @@ export default function EditSchemeScreen() {
       <View style={styles.section}>
         <AppText variant="heading">Chart colours</AppText>
         <AppText variant="caption" color="muted">
-          Left on automatic, charts follow the main colour. Pick your own to change the bars, lines and pie
-          slices — shades for ordered groups like book length are made from the first one.
+          Left on automatic, charts follow the main colour, and groups in order (like series length) get
+          shades of it. Once you pick a second or third slice colour, those groups use your colours too, with
+          lighter or darker versions when there are more than three.
         </AppText>
       </View>
       {renderList(CHART_FIELDS)}

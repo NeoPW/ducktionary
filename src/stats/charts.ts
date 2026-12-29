@@ -45,11 +45,13 @@ export type ChartStyle = "bar" | "line" | "pie";
 /** `filter`: the books behind the bar, for opening them in the library (the stats span is added by the caller). */
 export type Bar = { key: string; label: string; value: number; filter?: LibraryFilter };
 
-/** How a pie slice is coloured: a fixed categorical slot, a step on the ordered ramp, or grey "Other". */
-/** Ordinal `position` runs 0 (closest to the card) → 1 (furthest), along the chart colour's ramp. */
+/**
+ * How a pie slice is coloured: a fixed categorical slot, its place among all ordered groups (empty
+ * ones included, so colours never shift between ranges), or grey "Other".
+ */
 export type SliceColor =
   | { kind: "categorical"; index: number }
-  | { kind: "ordinal"; position: number }
+  | { kind: "ordinal"; index: number; count: number }
   | { kind: "other" };
 export type Slice = Bar & { color: SliceColor };
 
@@ -320,12 +322,11 @@ function optionChart<T extends string>(
   };
 }
 
-/** Ordered groups (short → long): spread the non-empty ones along the ordinal ramp by position. */
+/** Ordered groups (short → long): the non-empty ones, coloured by their place among all groups. */
 function orderedSlices(bars: Bar[]): Slice[] {
-  const lastIndex = Math.max(1, bars.length - 1);
-  return bars.flatMap((bar, i) =>
+  return bars.flatMap((bar, index) =>
     bar.value > 0
-      ? [{ ...bar, color: { kind: "ordinal", position: i / lastIndex } as const }]
+      ? [{ ...bar, color: { kind: "ordinal", index, count: bars.length } as const }]
       : [],
   );
 }

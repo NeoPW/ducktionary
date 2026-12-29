@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
+import Svg, { Circle } from "react-native-svg";
 
-import type { ResolvedTheme } from "@/theme/schemes";
+import { orderedColor, type ResolvedTheme } from "@/theme/schemes";
 import { fonts, radii, spacing, typography } from "@/theme/tokens";
 
 /**
@@ -44,17 +45,38 @@ export function SchemePreview({ theme }: { theme: ResolvedTheme }) {
           <View key={`c${i}`} style={[styles.bar, { height: 40 * h, backgroundColor: c.chart }]} />
         ))}
         <View style={styles.gap} />
-        {charts.ordinal.map((color, i) => (
-          <View key={`o${i}`} style={[styles.bar, { height: 16 + i * 6, backgroundColor: color }]} />
-        ))}
-        <View style={styles.gap} />
-        <View style={styles.dots}>
-          {charts.categorical.map((color, i) => (
-            <View key={`p${i}`} style={[styles.dot, { backgroundColor: color }]} />
-          ))}
-        </View>
+        {/* A pie of named things, then one of ordered groups (as many as series length has). */}
+        <MiniPie colors={charts.categorical} />
+        <MiniPie colors={Array.from({ length: 6 }, (_, i) => orderedColor(charts, i, 6))} />
       </View>
     </View>
+  );
+}
+
+const PIE_SIZE = 46;
+const PIE_RING = 11;
+
+/** Donut with equal slices. */
+function MiniPie({ colors }: { colors: readonly string[] }) {
+  const r = (PIE_SIZE - PIE_RING) / 2 - 1; // a little inside the edge, so rounding never clips it
+  const around = 2 * Math.PI * r;
+  const slice = around / colors.length;
+  return (
+    <Svg width={PIE_SIZE} height={PIE_SIZE}>
+      {colors.map((color, i) => (
+        <Circle
+          key={i}
+          cx={PIE_SIZE / 2}
+          cy={PIE_SIZE / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={PIE_RING}
+          strokeDasharray={[slice - 1, around - slice + 1]}
+          strokeDashoffset={around / 4 - i * slice} // from 12 o’clock
+        />
+      ))}
+    </Svg>
   );
 }
 
@@ -91,6 +113,4 @@ const styles = StyleSheet.create({
   chartCard: { alignItems: "flex-end", height: 72, gap: 6 },
   bar: { width: 14, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   gap: { width: spacing.md },
-  dots: { gap: 4, alignSelf: "center" },
-  dot: { width: 12, height: 12, borderRadius: 6 },
 });

@@ -6,9 +6,11 @@ import {
   mix,
   oklch,
   readableOn,
+  seenColor,
+  separation,
 } from "@/utils/color";
 
-import { chartPalette, palette, type Colors } from "./tokens";
+import { chartPalette, palette, pieHues, type Colors } from "./tokens";
 
 export type ThemeMode = "light" | "dark";
 
@@ -23,9 +25,8 @@ export type BaseColors = {
 };
 
 /**
- * Optional chart colours. Unset means automatic: bars follow the main colour, pie slices use the
- * validated trio. `chart` is the bars/lines colour, the first pie slice and the base of the shades
- * for ordered groups; `chart2`/`chart3` are the next two pie slices.
+ * Optional chart colours. Unset means automatic: `chart` (bars, lines and the first pie slice)
+ * follows the main colour, `chart2`/`chart3` (the next two slices) are chosen to stand apart from it.
  */
 export type ChartPicks = { chart?: string; chart2?: string; chart3?: string };
 export type ModeColors = BaseColors & ChartPicks;
@@ -38,7 +39,14 @@ export type ColorScheme = {
   dark: ModeColors;
 };
 
-export type ChartColors = { categorical: readonly string[]; ordinal: readonly string[] };
+export type ChartColors = {
+  /** The three named pie slices. */
+  categorical: readonly string[];
+  /** Shades of the chart colour for ordered groups (short → long). */
+  ordinal: readonly string[];
+  /** Replaces the shades once a second or third slice colour is picked: one colour per group. */
+  groups: readonly string[] | null;
+};
 export type ResolvedTheme = { colors: Colors; charts: ChartColors };
 
 export const BASE_FIELDS: readonly { key: keyof BaseColors; label: string; hint: string }[] = [
@@ -51,9 +59,9 @@ export const BASE_FIELDS: readonly { key: keyof BaseColors; label: string; hint:
 ];
 
 export const CHART_FIELDS: readonly { key: keyof ChartPicks; label: string; hint: string }[] = [
-  { key: "chart", label: "Bars & lines", hint: "Also the first pie slice and the shades for ordered groups" },
-  { key: "chart2", label: "Second pie slice", hint: "E.g. your second category, or paperbacks" },
-  { key: "chart3", label: "Third pie slice", hint: "E.g. your third category, or e-books" },
+  { key: "chart", label: "Bars & lines", hint: "Also the first pie slice" },
+  { key: "chart2", label: "Second pie slice", hint: "E.g. your second category, or duologies" },
+  { key: "chart3", label: "Third pie slice", hint: "E.g. your third category, or trilogies" },
 ];
 
 export function hasChartPicks(colors: ModeColors): boolean {
@@ -172,7 +180,7 @@ export const PRESETS: readonly ColorScheme[] = [
 
 /** Full token set for a scheme in one mode. Duck pond keeps its hand-tuned, validated values. */
 export function resolveScheme(scheme: ColorScheme, mode: ThemeMode): ResolvedTheme {
-  if (scheme.id === DEFAULT_SCHEME_ID) return { colors: palette[mode], charts: chartPalette[mode] };
+  if (scheme.id === DEFAULT_SCHEME_ID) return { colors: palette[mode], charts: { ...chartPalette[mode], groups: null } };
   return deriveTheme(scheme[mode], mode);
 }
 
@@ -195,7 +203,7 @@ export function deriveTheme(base: ModeColors, mode: ThemeMode): ResolvedTheme {
       .map((candidate) => fitChartColor(candidate, base.surface, mode))
       .find((fitted) => fitted != null) ??
     ensureContrast(palette[mode].chart, base.surface, 3);
-  const trio = chartPalette[mode].categorical;
+  const slices = pieColors(chart, base, mode);
 
   return {
     colors: {
@@ -213,9 +221,9 @@ export function deriveTheme(base: ModeColors, mode: ThemeMode): ResolvedTheme {
       chart,
     },
     charts: {
-      // Named-slice hues default to the validated trio in every scheme — they encode identity, not theme.
-      categorical: [base.chart ?? trio[0], base.chart2 ?? trio[1], base.chart3 ?? trio[2]],
+      categorical: slices,
       ordinal: ordinalRamp(chart, base.surface, mode),
+      groups: base.chart2 || base.chart3 ? groupColors(slices, base.surface) : null,
     },
   };
 }
@@ -244,10 +252,64 @@ export function fitChartColor(color: string, surface: string, mode: ThemeMode): 
 }
 
 /**
+ * The chart colour plus the second and third slice colours. Unpicked ones take the first hues that
+ * stay distinct from the others, also when colour-blind; if none do, the most distinct ones.
+ */
+function pieColors(chart: string, base: ModeColors, mode: ThemeMode): string[] {
+  const hues = pieHues.map((hue) => fitChartColor(hue, base.surface, mode) ?? ensureContrast(hue, base.surface, 3));
+  const seconds = base.chart2 ? [base.chart2] : hues;
+  const thirds = base.chart3 ? [base.chart3] : hues;
+  const seen = new Map([chart, ...seconds, ...thirds].map((hex) => [hex, seenColor(hex)]));
+  const apart = (a: string, b: string) => separation(seen.get(a)!, seen.get(b)!);
+
+  let best = { colors: [chart, seconds[0], thirds[0]], score: -1 };
+  for (const second of seconds) {
+    for (const third of thirds) {
+      const score = Math.min(1, apart(chart, second), apart(chart, third), apart(second, third));
+      if (score > best.score) best = { colors: [chart, second, third], score };
+    }
+  }
+  return best.colors;
+}
+
+const GROUP_COUNT = 8; // the most groups an ordered chart has (page count)
+
+/**
+ * One colour per ordered group: the three slice colours exactly as they are, then lighter or darker
+ * versions of them that differ from every colour before.
+ */
+function groupColors(slices: readonly string[], surface: string): string[] {
+  const colors = [...slices];
+  const seen = slices.map(seenColor);
+  while (colors.length < GROUP_COUNT) {
+    const { h, s, l } = hexToHsl(slices[colors.length % slices.length]);
+    const versions = Array.from({ length: 23 }, (_, i) => 6 + i * 4)
+      .sort((a, b) => Math.abs(a - l) - Math.abs(b - l))
+      .map((lightness) => hslToHex({ h, s, l: lightness }))
+      .filter((hex) => contrast(hex, surface) >= 2)
+      .map((hex) => {
+        const look = seenColor(hex);
+        return { hex, look, score: Math.min(...seen.map((other) => separation(look, other))) };
+      });
+    // The closest version that is clearly different, or else the most different one.
+    const next =
+      versions.find((v) => v.score >= 0.75) ?? versions.reduce((a, b) => (b.score > a.score ? b : a));
+    colors.push(next.hex);
+    seen.push(next.look);
+  }
+  return colors;
+}
+
+/** The colour of ordered group `index` out of `count`. */
+export function orderedColor({ groups, ordinal }: ChartColors, index: number, count: number): string {
+  return groups ? groups[index % groups.length] : ordinalAt(ordinal, index / Math.max(1, count - 1));
+}
+
+/**
  * The colour at `position` (0–1) along an ordinal ramp, blending between its steps — so a chart with
  * more groups than steps still gives every group its own shade.
  */
-export function ordinalAt(ramp: readonly string[], position: number): string {
+function ordinalAt(ramp: readonly string[], position: number): string {
   const at = Math.min(1, Math.max(0, position)) * (ramp.length - 1);
   const low = Math.floor(at);
   return low >= ramp.length - 1 ? ramp[ramp.length - 1] : mix(ramp[low], ramp[low + 1], at - low);

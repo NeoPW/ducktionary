@@ -49,6 +49,12 @@ export const chartPalette = {
   },
 } as const;
 
+/**
+ * Hues the automatic second and third pie colours are chosen from, in order of preference: the first
+ * ones that stay distinct from the scheme's own chart colour win.
+ */
+export const pieHues = ["#199E70", "#2A78D6", "#D9722C", "#8A4FD0", "#B8860B", "#C2417C", "#0E8FA3"] as const;
+
 export type ColorName = keyof (typeof palette)["light"];
 export type Colors = Record<ColorName, string>;
 

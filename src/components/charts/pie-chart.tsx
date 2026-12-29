@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 
 import { AppText } from "@/components/app-text";
 import type { Slice, SliceColor } from "@/stats/charts";
-import { ordinalAt } from "@/theme/schemes";
+import { orderedColor } from "@/theme/schemes";
 import { fonts, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { readableOn } from "@/utils/color";
@@ -36,7 +36,7 @@ export function PieChart({ slices, unit, accessibilityLabel, onOpen }: PieChartP
     color.kind === "categorical"
       ? charts.categorical[color.index]
       : color.kind === "ordinal"
-        ? ordinalAt(charts.ordinal, color.position)
+        ? orderedColor(charts, color.index, color.count)
         : colors.muted;
 
   const arcs = toArcs(slices, total);
