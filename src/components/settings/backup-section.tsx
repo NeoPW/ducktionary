@@ -78,9 +78,9 @@ export function BackupSection() {
         <View style={styles.section}>
           <AppText variant="heading">Account & backup</AppText>
           <Card style={styles.card}>
-            {backup.email ? (
+            {backup.user ? (
               <>
-                <AppText variant="label">Signed in as {backup.email}</AppText>
+                <AppText variant="label">Signed in as {backup.user}</AppText>
                 <AppText variant="caption" color={backup.problem ? "danger" : "muted"}>
                   {backup.problem ??
                     (backup.lastBackupAt ? `Last backed up ${timeAgo(backup.lastBackupAt)}` : "Not backed up yet")}
@@ -88,7 +88,6 @@ export function BackupSection() {
                 <View style={styles.buttons}>
                   <Button title={backup.busy ? "Backing up…" : "Back up now"} onPress={backUpNow} disabled={backup.busy} />
                   <Button title="Restore from a backup…" variant="secondary" onPress={() => router.push("/settings/backups")} />
-                  <Button title="Change password" variant="ghost" onPress={() => router.push("/settings/account")} />
                   <Button title="Sign out" variant="ghost" onPress={signOut} />
                 </View>
               </>

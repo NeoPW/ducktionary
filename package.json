@@ -6,7 +6,6 @@
     "@expo-google-fonts/lora": "^0.4.2",
     "@expo-google-fonts/nunito": "^0.4.2",
     "@expo/ui": "~57.0.20",
-    "@supabase/supabase-js": "^2.117.2",
     "expo": "~57.0.25",
     "expo-asset": "~57.0.22",
     "expo-camera": "~57.0.5",
@@ -21,6 +20,7 @@
     "expo-linking": "~57.0.11",
     "expo-notifications": "~57.0.26",
     "expo-router": "~57.0.23",
+    "expo-secure-store": "~57.0.4",
     "expo-sharing": "~57.0.22",
     "expo-splash-screen": "~57.0.9",
     "expo-sqlite": "~57.0.3",
@@ -58,7 +58,6 @@
     "typecheck:scripts": "tsc -p scripts --noEmit",
     "mascots:sync": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/mascot-sync.ts",
     "mascots:process": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/mascot-process.ts && npm run mascots",
-    "supabase:check": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/supabase-security-check.ts",
     "postinstall": "patch-package",
     "mascots:generate": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/mascot-generate.ts",
     "import:bookstats": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/import-bookstats.ts"

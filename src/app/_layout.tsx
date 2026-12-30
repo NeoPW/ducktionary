@@ -62,7 +62,7 @@ function AppShell() {
       <StatusBar style={isDark ? "light" : "dark"} />
       {/* The goose occasionally pokes its head in over whatever screen is showing. */}
       <GooseProvider>
-        {/* Signs in to Supabase (when configured) and keeps the cloud backup up to date. */}
+        {/* Signs in to the backup server (when configured) and keeps the cloud backup up to date. */}
         <BackupProvider>
           {/* Restarts the inactivity reminder's countdown whenever the library changes. */}
           <ReminderProvider>

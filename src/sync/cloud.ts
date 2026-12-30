@@ -1,67 +1,81 @@
 /**
- * Everything that talks to the Supabase backup server: auth and the `backups` table. Row Level
- * Security scopes every query to the signed-in user, so none of these filter by user themselves.
+ * Everything that talks to the backup server (see server/). Its address comes from EXPO_PUBLIC_BACKUP_URL; without
+ * it (e.g. a fork) the whole feature is hidden. The address is public — the access code protects the data, and the
+ * server scopes every request to the user it belongs to.
  */
-import type { Session } from "@supabase/supabase-js";
-
+import { getSession, setSession } from "@/sync/session";
 import { SnapshotError, validateSnapshot, type Snapshot } from "@/sync/snapshot";
-import { supabase } from "@/sync/supabase";
 import { toError } from "@/utils/errors";
 
 export type BackupInfo = { id: number; createdAt: string; bookCount: number; appVersion: string };
 
-/** How many backups the server keeps per user (pruned by a database trigger). */
+/** How many backups the server keeps per user (same number in server/src/backups.ts). */
 export const KEPT_BACKUPS = 30;
 
-/** False when this build has no Supabase config — hide everything account-related. */
-export const cloudConfigured = supabase != null;
+/** Generous, because a library with many own cover photos is a few MB. */
+const TIMEOUT_MS = 60_000;
 
-function client() {
-  if (!supabase) throw new Error("Backups aren't set up in this version.");
-  return supabase;
+const baseUrl = process.env.EXPO_PUBLIC_BACKUP_URL?.trim().replace(/\/+$/, "");
+
+/** False when this build has no backup server — hide everything account-related. */
+export const cloudConfigured = !!baseUrl;
+
+/** A failed request with a message that can be shown to the user as-is. */
+class CloudError extends Error {}
+
+function errorFor(status: number): CloudError {
+  if (status === 401) return new CloudError("Your access code isn't valid any more. Sign out, then sign in with a new one.");
+  if (status === 404) return new CloudError("That backup doesn't exist any more.");
+  if (status === 413) return new CloudError("Your library is too large for a cloud backup. Export a backup file instead.");
+  return new CloudError(`The backup server had a problem (${status}). Try again later.`);
 }
 
-// ─── Auth ───────────────────────────────────────────────────────────────────
-
-/** Calls `listener` with the current session now and whenever it changes; returns an unsubscribe. */
-export function subscribeToSession(listener: (session: Session | null) => void): () => void {
-  if (!supabase) return () => {};
-  supabase.auth.getSession().then(({ data }) => listener(data.session));
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => listener(session));
-  return () => data.subscription.unsubscribe();
+/** Sends one request; `body` makes it a POST. Resolves only for successful answers. */
+async function request<T>(path: string, options: { code?: string; body?: string } = {}): Promise<T> {
+  if (!baseUrl) throw new CloudError("Backups aren't set up in this version.");
+  const code = options.code ?? (await getSession())?.code;
+  if (!code) throw new CloudError("Sign in to use cloud backups.");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(baseUrl + path, {
+      method: options.body === undefined ? "GET" : "POST",
+      headers: { Authorization: `Bearer ${code}`, "Content-Type": "application/json" },
+      body: options.body,
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      if (response.status === 401 && options.code) throw new CloudError("That access code isn't right.");
+      throw errorFor(response.status);
+    }
+    return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof CloudError) throw error;
+    throw new CloudError("Couldn't reach the backup server. Check your connection.");
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
-export async function signIn(email: string, password: string): Promise<void> {
-  const { error } = await client().auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw error;
+// ─── Account ────────────────────────────────────────────────────────────────
+
+export async function signIn(accessCode: string): Promise<void> {
+  const code = accessCode.trim();
+  // Anything else can't be a code, and can't be sent as a header either.
+  if (!/^[\w-]+$/.test(code)) throw new CloudError("That access code isn't right.");
+  const { name } = await request<{ name: string }>("/api/me", { code });
+  await setSession({ name, code });
 }
 
 export async function signOut(): Promise<void> {
-  await client().auth.signOut();
-}
-
-export async function changePassword(password: string): Promise<void> {
-  const { error } = await client().auth.updateUser({ password });
-  if (error) throw error;
+  await setSession(null);
 }
 
 // ─── Backups ────────────────────────────────────────────────────────────────
 
 /** The signed-in user's cloud backups, newest first. */
 export async function listCloudBackups(limit = KEPT_BACKUPS): Promise<BackupInfo[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("backups")
-    .select("id, created_at, book_count, app_version")
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    createdAt: row.created_at,
-    bookCount: row.book_count,
-    appVersion: row.app_version,
-  }));
+  return request<BackupInfo[]>(`/api/backups?limit=${limit}`);
 }
 
 export async function newestCloudBackup(): Promise<BackupInfo | null> {
@@ -70,32 +84,17 @@ export async function newestCloudBackup(): Promise<BackupInfo | null> {
 }
 
 export async function uploadBackup(snapshot: Snapshot): Promise<void> {
-  const { error } = await client().from("backups").insert({
-    app_version: snapshot.appVersion,
-    schema_version: snapshot.schemaVersion,
-    book_count: snapshot.books.length,
-    data: snapshot,
-  });
-  if (error) throw error;
+  const query = `appVersion=${encodeURIComponent(snapshot.appVersion)}&bookCount=${snapshot.books.length}`;
+  await request(`/api/backups?${query}`, { body: JSON.stringify(snapshot) });
 }
 
 /** Downloads one backup and checks it — the server stores whatever a client sent. */
 export async function downloadBackup(id: number): Promise<Snapshot> {
-  const { data, error } = await client().from("backups").select("data").eq("id", id).single();
-  if (error) throw error;
-  return validateSnapshot(data.data);
+  return validateSnapshot(await request<unknown>(`/api/backups/${id}`));
 }
 
-/** Turns Supabase/network errors into sentences a person can act on. */
+/** Turns errors into sentences a person can act on. */
 export function friendlyError(error: unknown): string {
-  const { message } = toError(error);
-  if (error instanceof SnapshotError) return message;
-  if (/invalid login credentials/i.test(message)) return "Wrong email or password.";
-  if (/network request failed|failed to fetch|fetch failed|timeout/i.test(message)) {
-    return "Couldn't reach the backup server. Check your connection — if this keeps happening, the Supabase project may be paused.";
-  }
-  if (/password should be at least|weak password/i.test(message)) return "That password is too short or too common.";
-  if (/same.*password|different from the old/i.test(message)) return "Choose a password different from your current one.";
-  if (/jwt|session|not authenticated|refresh token/i.test(message)) return "Your sign-in expired. Please sign in again.";
-  return message || "Something went wrong.";
+  if (error instanceof SnapshotError || error instanceof CloudError) return error.message;
+  return toError(error).message || "Something went wrong.";
 }

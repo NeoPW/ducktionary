@@ -1,4 +1,3 @@
-import type { Session } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import { useSQLiteContext } from "expo-sqlite";
 import { createContext, use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
@@ -11,6 +10,7 @@ import { onLibraryChanged } from "@/db/events";
 import { readSetting, writeSetting } from "@/storage/settings";
 import { pickBackupFile, shareBackupFile } from "@/sync/backup-file";
 import * as cloud from "@/sync/cloud";
+import { subscribeToSession, type Session } from "@/sync/session";
 import {
   buildSnapshot,
   contentHash,
@@ -29,16 +29,16 @@ export type BackupResult =
   | { kind: "shrunk"; books: number; backedUp: number };
 
 type BackupContextValue = {
-  /** False when this build has no Supabase config — hide everything account-related. */
+  /** False when this build has no backup server — hide everything account-related. */
   configured: boolean;
-  email: string | null;
+  /** Who is signed in, or null. */
+  user: string | null;
   busy: boolean;
   lastBackupAt: string | null;
   /** Why the last automatic backup didn't happen, in plain words (null when all is well). */
   problem: string | null;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (accessCode: string) => Promise<void>;
   signOut: () => Promise<void>;
-  changePassword: (password: string) => Promise<void>;
   backUpNow: (options?: { force?: boolean }) => Promise<BackupResult>;
   restoreBackup: (id: number) => Promise<number>;
   /** Writes the backup file and opens the share sheet; returns the number of books in it. */
@@ -87,12 +87,12 @@ export function BackupProvider({ children }: { children: ReactNode }) {
   const [dueAt, setDueAt] = useState<number | null>(null);
   const offeredRestoreFor = useRef<string | null>(null);
 
-  const userId = session?.user.id ?? null;
+  const userId = session?.name ?? null;
   /** Device-only bookkeeping per account: the last uploaded content and library hashes, and the upload time. */
   const key = (name: "hash" | "books" | "at") => `backup.${name}.${userId}`;
   const setProblem = (message: string | null) => userId && setProblems((all) => ({ ...all, [userId]: message }));
 
-  useEffect(() => cloud.subscribeToSession(setSession), []);
+  useEffect(() => subscribeToSession(setSession), []);
 
   const withBusy = async <T,>(work: () => Promise<T>): Promise<T> => {
     setBusy(true);
@@ -138,7 +138,14 @@ export function BackupProvider({ children }: { children: ReactNode }) {
     const n = await restoreSnapshot(db, snapshot, settingsStore);
     theme.reloadFromStorage();
     goose.reloadFromStorage();
-    // The restored library is what the cloud already has; don't upload it again.
+    return n;
+  };
+
+  const restoreCloud = async (id: number) => {
+    const snapshot = await cloud.downloadBackup(id);
+    const n = await applySnapshot(snapshot);
+    // The cloud already has this library; don't upload it again. (One from a file it may not have: that is
+    // backed up like any other change.)
     if (userId) {
       writeSetting(key("hash"), contentHash(snapshot));
       writeSetting(key("books"), libraryHash(snapshot));
@@ -146,8 +153,6 @@ export function BackupProvider({ children }: { children: ReactNode }) {
     setDueAt(null);
     return n;
   };
-
-  const restoreCloud = async (id: number) => applySnapshot(await cloud.downloadBackup(id));
 
   // ─── Automatic backups ────────────────────────────────────────────────
   const runAutomatic = useEffectEvent(async () => {
@@ -220,13 +225,12 @@ export function BackupProvider({ children }: { children: ReactNode }) {
   // ─── Value ────────────────────────────────────────────────────────────
   const value: BackupContextValue = {
     configured: cloud.cloudConfigured,
-    email: session?.user.email ?? null,
+    user: userId,
     busy,
     lastBackupAt: userId ? (backedUpAt[userId] ?? readSetting(key("at"))) : null,
     problem: userId ? (problems[userId] ?? null) : null,
-    signIn: (email, password) => withBusy(() => cloud.signIn(email, password)),
+    signIn: (accessCode) => withBusy(() => cloud.signIn(accessCode)),
     signOut: cloud.signOut,
-    changePassword: (password) => withBusy(() => cloud.changePassword(password)),
     backUpNow: (options) =>
       withBusy(async () => {
         const result = await backUp(options?.force ? "force" : "manual");
