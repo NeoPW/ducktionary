@@ -7,8 +7,8 @@
     {
       "binding": "DB",
       "database_name": "ducktionary",
-      // Printed by `npx wrangler d1 create ducktionary`; local development works without a real one.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Printed by `npx wrangler d1 create ducktionary`; not a secret.
+      "database_id": "12c418a3-f6d8-410e-bf73-7b6102ea68eb",
       "migrations_dir": "migrations"
     }
   ]
