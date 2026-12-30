@@ -9,6 +9,7 @@ import { PieChart } from "@/components/charts/pie-chart";
 import { RowChart } from "@/components/charts/row-chart";
 import { Dropdown } from "@/components/dropdown";
 import { SegmentedControl } from "@/components/segmented-control";
+import { useChartStyles } from "@/hooks/use-chart-styles";
 import { usePreference } from "@/hooks/use-preference";
 import { encodeFilter } from "@/library/filter";
 import { buildChart, CHARTS, type Bar, type ChartKind, type ChartStyle } from "@/stats/charts";
@@ -21,7 +22,6 @@ import { formatPrice } from "@/utils/book-attributes";
 
 const OPTIONS = CHARTS.map((c) => ({ value: c.kind, label: c.label }));
 const STYLE_LABELS: Record<ChartStyle, string> = { bar: "Bars", line: "Line", pie: "Pie" };
-const ALL_STYLES: ChartStyle[] = ["bar", "line", "pie"];
 
 type ChartSectionProps = {
   /** Books finished in the selected span. */
@@ -39,7 +39,7 @@ export function ChartSection({ books, span, library }: ChartSectionProps) {
     CHARTS.map((c) => c.kind),
     "books-over-time",
   );
-  const [preferredStyle, setPreferredStyle] = usePreference<ChartStyle>(SETTING_KEYS.statsChartStyle, ALL_STYLES, "bar");
+  const { styleOf, setStyle } = useChartStyles();
   const [showTable, setShowTable] = useState(false);
 
   const chart = buildChart(kind, books, span, library);
@@ -51,7 +51,8 @@ export function ChartSection({ books, span, library }: ChartSectionProps) {
     const to = own?.to && own.to < span.to ? own.to : span.to;
     router.navigate({ pathname: "/", params: { filter: encodeFilter({ ...bar.filter, finished: { from, to } }) } });
   };
-  // Keep the user's preferred style where it fits this chart; otherwise fall back to bars.
+  // The style last picked for this chart; bars where that style doesn't fit it.
+  const preferredStyle = styleOf(kind);
   const style: ChartStyle = chart.styles.includes(preferredStyle) ? preferredStyle : "bar";
   const title = CHARTS.find((c) => c.kind === kind)?.label ?? "";
   const empty = chart.bars.every((b) => b.value === 0);
@@ -75,7 +76,7 @@ export function ChartSection({ books, span, library }: ChartSectionProps) {
         <SegmentedControl
           options={chart.styles.map((s) => ({ value: s, label: STYLE_LABELS[s] }))}
           value={style}
-          onChange={setPreferredStyle}
+          onChange={(next) => setStyle(kind, next)}
         />
       )}
       <Card style={styles.card}>

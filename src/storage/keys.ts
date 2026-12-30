@@ -8,7 +8,9 @@ export const SETTING_KEYS = {
   gooseVisitors: "goose.visitors",
   statsRange: "stats.range",
   statsChart: "stats.chart",
+  /** Until each chart remembered its own style this was the one for all; still the start for charts without one. */
   statsChartStyle: "stats.chartStyle",
+  statsChartStyles: "stats.chartStyles",
   searchSort: "add.searchSort",
 } as const;
 

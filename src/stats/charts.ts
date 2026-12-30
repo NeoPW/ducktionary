@@ -40,7 +40,8 @@ export const CHARTS: readonly { kind: ChartKind; label: string }[] = [
   { kind: "series-length", label: "Series length" },
 ];
 
-export type ChartStyle = "bar" | "line" | "pie";
+export const CHART_STYLES = ["bar", "line", "pie"] as const;
+export type ChartStyle = (typeof CHART_STYLES)[number];
 
 /** `filter`: the books behind the bar, for opening them in the library (the stats span is added by the caller). */
 export type Bar = { key: string; label: string; value: number; filter?: LibraryFilter };
