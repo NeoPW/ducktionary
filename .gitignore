@@ -53,3 +53,7 @@ example_images/
 # Personal data for local testing (e.g. a real library as example data) — never committed
 local/*
 !local/README.md
+
+# Backup server: local tokens and local database
+server/.dev.vars
+server/.wrangler/

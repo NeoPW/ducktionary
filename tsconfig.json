@@ -24,6 +24,7 @@
     "jest.config.js",
     "android",
     "ios",
-    "scripts"
+    "scripts",
+    "server"
   ]
 }
