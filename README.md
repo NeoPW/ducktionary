@@ -27,8 +27,8 @@ EXPO_PUBLIC_GOOGLE_BOOKS_API_KEY=your-key
 
 Everything is stored on the phone. Two ways to keep a copy:
 
-- **Cloud backup (optional):** with a Supabase project, signed-in users are backed up automatically and can
-  restore on a new phone. Setup, security model and an attack test: [`supabase/README.md`](supabase/README.md).
+- **Cloud backup (optional):** with a small Cloudflare Worker, signed-in users are backed up automatically and can
+  restore on a new phone. Setup, security model and a smoke test: [`server/README.md`](server/README.md).
   Without that config the feature is simply hidden.
 - **Backup file:** *Settings → Backup file → Export* saves one JSON file anywhere; *Import* restores it.
 
@@ -38,7 +38,7 @@ Everything is stored on the phone. Two ways to keep a copy:
 npx tsc --noEmit            # app types
 npm run typecheck:scripts   # Node scripts in scripts/
 npx expo lint
-npm run supabase:check      # attack-test the backup server (after setting it up)
+cd server && npm run typecheck   # backup server (its smoke test: server/README.md)
 ```
 
 ## Mascots
@@ -65,7 +65,7 @@ Open `docs/mascot-gallery.html` in a browser to see every image, a demo of the g
 - `src/stats/` — stats and chart data
 - `src/theme/` — colour schemes and tokens
 - `src/storage/` — on-device settings (kv-store) and the list of setting keys
-- `src/sync/` — backups: snapshot format, Supabase access, backup files, the backup provider
-- `supabase/` — backup server schema and setup checklist
+- `src/sync/` — backups: snapshot format, the backup server client and sign-in, backup files, the backup provider
+- `server/` — the backup server (Cloudflare Worker + D1) with its own `package.json`, and how to deploy it
 - `patches/` — fixes for dependencies, applied on `npm install` (patch-package); remove each once upstream ships it
-- `scripts/` — mascot tooling and the backup server check (Node, run through the npm scripts above)
+- `scripts/` — mascot tooling and the Bookstats import (Node, run through the npm scripts above)
